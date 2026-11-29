@@ -72,7 +72,8 @@ static class AggregateRecoveryChecks
         {
             var request=Requests[index];
             var json=JsonSerializer.Serialize(new{worldID=83,items=request.Ids.ToDictionary(id=>id.ToString(),id=>new{
-                worldID=83,itemID=id,averagePriceNQ=id*100,nqSaleVelocity=1,recentHistoryCount=1})});
+                worldID=83,itemID=id,averagePriceNQ=id*100,nqSaleVelocity=1,recentHistoryCount=1,
+                recentHistory=new[]{new{hq=false,pricePerUnit=id*100}}})});
             var response=new HttpResponseMessage(code){Content=new StringContent(json)};
             if(retrySeconds.HasValue)response.Headers.RetryAfter=new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(retrySeconds.Value));
             request.Reply.SetResult(response);

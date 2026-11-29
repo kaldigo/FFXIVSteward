@@ -42,6 +42,8 @@ public sealed class Configuration : IPluginConfiguration, IJsonOnDeserialized
     [JsonIgnore] internal FeatureSettings EffectiveFeatures => WorkflowFilter.Apply(Features,WorkflowMask);
     [JsonIgnore] internal bool EffectiveCleanDresser => CleanDresser && (WorkflowMask&32)!=0;
     public HashSet<ulong> ExcludedSaleRetainers { get; set; } = [];
+    public bool CrossRetainerSales { get; set; }
+    public HashSet<ulong> CrossSaleSources { get; set; } = [];
     public bool SalesEnabledFor(ulong retainer)=>Features.AnyMarket&&retainer!=0&&(!ExcludedSaleRetainers.Contains(retainer)||Silver.Owns(retainer));
     private ListingWindows listingWindows=new();
     private bool listingWindowsRead;

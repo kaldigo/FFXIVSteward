@@ -1,3 +1,9 @@
+## Typical sale prices and spare market slots
+
+Use the median when a complete sales history has at least three transactions of the same quality and its reported average is at least five times the median. Existing sale floors and disposal protections still apply.
+
+Enable cross-retainer sales in Market settings and choose gear sources. The Market quick action uses spare market slots after local stock, with logged estimates in log-only mode. Ordinary retainer and rule exclusions still apply, and dedicated strategy retainers are outside this flow.
+
 ## AutoRetainer connection requests
 
 Attach on login, explicit reconnect or AutoRetainer's readiness event. A connected policy still renews its safety lease, independently of inventory scans and review. Version and migration checks run on attachment or configuration changes.

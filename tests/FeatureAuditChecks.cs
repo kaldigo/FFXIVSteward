@@ -84,7 +84,7 @@ static class FeatureAuditChecks
         evidence.Dresser.Add(42);check(Judge().Outcome==Outcome.Market,"Collected supplemental copy permits surplus sale");
         check(!StoragePolicy.Restore(StoragePolicy.WithoutDresserCopy(evidence,42,1,Judge).Outcome,true,false),"Supplemental last copy cannot be removed by cleanup");
         rules.CollectionKeep.Clear();evidence.Dresser.Clear();
-        json="""{"worldID":83,"items":{"42":{"worldID":83,"itemID":42,"averagePriceNQ":5000,"nqSaleVelocity":0.07,"minPriceNQ":4500,"recentHistoryCount":2}}}""";
+        json="""{"worldID":83,"items":{"42":{"worldID":83,"itemID":42,"averagePriceNQ":5000,"nqSaleVelocity":0.07,"minPriceNQ":4500,"recentHistoryCount":2,"recentHistory":[{"hq":false,"pricePerUnit":4500},{"hq":false,"pricePerUnit":5500}]}}}""";
         var handler=new Handler(json);
         using(var client=new AggregatePrices(handler:handler))
         {
@@ -122,9 +122,9 @@ static class FeatureAuditChecks
             }
             using var loaded=new AggregatePrices(path,new Handler(json));
             loaded.Apply(83,new HashSet<ulong>(),6,evidence,true,now);
-            check(evidence.SaleStatistics[(42,false)]==stat with{HistoryDays=28},"Persistent summary is immediately available after restart, with original value age");
+            check(evidence.SaleStatistics[(42,false)]==stat with{HistoryDays=28,PriceHistoryChecked=true},"Persistent summary is immediately available after restart, with original value age");
             var emptyPath=Path.Combine(directory,"empty.json");
-            File.WriteAllText(emptyPath,JsonSerializer.Serialize(new[]{new SaleStatistic(83,43,false,null,null,now,null,null,false,false,28)}));
+            File.WriteAllText(emptyPath,JsonSerializer.Serialize(new[]{new SaleStatistic(83,43,false,null,null,now,null,null,false,false,28,PriceHistoryChecked:true)}));
             var emptyHandler=new Handler(json);
             using var empty=new AggregatePrices(emptyPath,emptyHandler);
             empty.Tick(83,[43],new HashSet<ulong>(),2,evidence,true,now.AddHours(1));

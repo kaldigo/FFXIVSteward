@@ -135,6 +135,10 @@ public sealed partial class Plugin : IDalamudPlugin
         pi.GetIpcProvider<object>("Steward.Bell.Stop").RegisterAction(Stop);
         pi.GetIpcProvider<string,object>("Steward.Bell.Start").RegisterAction(StartBellAction);
         pi.GetIpcProvider<string,string,bool>("Steward.Bell.Market").RegisterFunc(StartBellMarket);
+        pi.GetIpcProvider<ulong,object>("Steward.Bell.CrossBegin").RegisterAction(BeginCrossMarket);
+        pi.GetIpcProvider<ulong,ulong[],bool,ulong[]>("Steward.Bell.CrossPlan").RegisterFunc(PlanCrossSales);
+        pi.GetIpcProvider<ulong,object>("Steward.Bell.CrossEnd").RegisterAction(character=>
+        {if(character==player.ContentId)market.EndCrossSales();});
         commands.AddHandler("/steward",new CommandInfo(Command){HelpMessage="Open Steward; /steward cleanup starts full disposal batches; /steward stop cancels Steward work."});
         pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Open;pi.UiBuilder.OpenConfigUi+=Open;
         framework.Update+=Update;
@@ -301,8 +305,11 @@ public sealed partial class Plugin : IDalamudPlugin
                 if(copies.Select(Judge).Select(d=>d.Outcome).Distinct().Count()>1)return "Deny";
                 stock=copies[0];
             }
-            var decision=Judge(stock);var action=root.GetProperty("Action").GetString();
+            var action=root.GetProperty("Action").GetString();
             var target=root.TryGetProperty("Retainer",out var retainerElement)?retainerElement.GetUInt64():0;
+            if(action=="Retrieve"&&market.IsCrossSaleRetrieval)
+                return ownsPostprocess&&!executionFault&&market.CanRetrieveCrossSale(stock,target)?"Allow":"Deny";
+            var decision=Judge(stock);
             if(action=="Entrust")
             {
                 var block=view.StorageBlock(stock,target,nativeEntrust:true);
@@ -372,12 +379,17 @@ public sealed partial class Plugin : IDalamudPlugin
             {
                 if(Environment.TickCount64>marketOpenDeadline){HoldExecution("Retainer inventory timed out");StopQueue();}
                 else if(pi.GetIpcSubscriber<ulong,string,bool>("AutoRetainer.InventoryPolicy.Menu").InvokeFunc(player.ContentId,"Inventory"))
-                {openingInventory=false;Refresh();market.WithdrawForOtherActions(player.ContentId,overflowPass,collectionPass,cleanupActive,storageRun.ArmoireOnly);withdrawing=true;}
+                {
+                    openingInventory=false;Refresh();
+                    if(manualMarket=="CrossSource")market.WithdrawCrossSales(manualMarketOwner);
+                    else market.WithdrawForOtherActions(player.ContentId,overflowPass,collectionPass,cleanupActive,storageRun.ArmoireOnly);
+                    withdrawing=true;
+                }
             }
             if(withdrawing&&!market.Queue.Running)
             {
                 withdrawing=false;market.ReturnToRetainerMenu();
-                if(market.Queue.Status.StartsWith("Stopped")||overflowPass||collectionPass||cleanupActive||!config.EffectiveFeatures.AnyMarket){FinishPostprocess();}
+                if(manualMarket=="CrossSource"||market.Queue.Status.StartsWith("Stopped")||overflowPass||collectionPass||cleanupActive||!config.EffectiveFeatures.AnyMarket){FinishPostprocess();}
                 else{openingMarket=true;marketOpenDeadline=Environment.TickCount64+15000;}
             }
             if(openingMarket)
@@ -390,6 +402,7 @@ public sealed partial class Plugin : IDalamudPlugin
                     if(manualMarket!=null && market.OpenMarketRetainer()!=manualMarketOwner)Record("Market pass skipped: selected retainer changed");
                     else if(manualMarket!=null && (previewBellMarket || config.LogOnly || manualMarket=="Review"))
                         LogBellMarketPreview(manualMarket);
+                    else if(manualMarket=="CrossSell")market.ListCrossSales(manualMarketOwner);
                     else market.Start(true,manualMarket);
                     if(!market.Queue.Running)FinishPostprocess();
                 }
@@ -479,6 +492,8 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             if(pi.GetIpcSubscriber<ulong,bool>("AutoRetainer.InventoryPolicy.OwnsHandoff").InvokeFunc(player.ContentId))
             {
+                if(crossMarketRun==player.ContentId&&manualMarket=="Market"&&!previewBellMarket&&
+                    market.CrossMarketOccupancy(manualMarketOwner) is int occupied)crossMarketCounts[manualMarketOwner]=occupied;
                 try{market.ReturnToRetainerMenu();}catch(Exception ex){Record("Retainer UI cleanup: "+ex.Message);}
                 pi.GetIpcSubscriber<object>("AutoRetainer.FinishPostprocessRequest").InvokeAction();
             }
@@ -493,6 +508,8 @@ public sealed partial class Plugin : IDalamudPlugin
     }
     private void StopQueue()
     {
+        crossMarketRun=0;crossMarketCounts.Clear();crossPreviewListings.Clear();
+        market.EndCrossSales();
         pendingBellAction=null;
         CancelCleanup();
         storageRun.End();
@@ -557,6 +574,9 @@ public sealed partial class Plugin : IDalamudPlugin
             pi.GetIpcProvider<object>("Steward.Bell.Stop").UnregisterAction();
             pi.GetIpcProvider<string,object>("Steward.Bell.Start").UnregisterAction();
             pi.GetIpcProvider<string,string,bool>("Steward.Bell.Market").UnregisterFunc();
+            pi.GetIpcProvider<ulong,object>("Steward.Bell.CrossBegin").UnregisterAction();
+            pi.GetIpcProvider<ulong,ulong[],bool,ulong[]>("Steward.Bell.CrossPlan").UnregisterFunc();
+            pi.GetIpcProvider<ulong,object>("Steward.Bell.CrossEnd").UnregisterAction();
             pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Open;pi.UiBuilder.OpenConfigUi-=Open;commands.RemoveHandler("/steward");Save();
         }
     }

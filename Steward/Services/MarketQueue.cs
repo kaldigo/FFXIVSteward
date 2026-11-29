@@ -131,7 +131,7 @@ public sealed unsafe partial class MarketQueue : IDisposable
         if(scope!="Reprice" && config.EffectiveFeatures.NewListings)EnqueueListingPump(retainer,coordinated,new ListingPass{RotationUsed=scope=="List"});
         if(!Queue.Running)ReleaseManualCoordination();
     }
-    private void Enqueue(Stock expected,ulong retainer,bool reprice,bool coordinated,Action<Stock,bool>? completed=null,bool quoteOnly=false)
+    private void Enqueue(Stock expected,ulong retainer,bool reprice,bool coordinated,Action<Stock,bool>? completed=null,bool quoteOnly=false,Func<bool>? crossSaleGuard=null)
     {
         var phase=0;var expectedWorld=view.World;var finished=false;var successful=false;var refreshLogged=false;
         StepResult Finish(bool success=false,string? reason=null)
@@ -202,6 +202,7 @@ public sealed unsafe partial class MarketQueue : IDisposable
             if(!coordinated && (manualControl==0 || !pi.GetIpcSubscriber<ulong,bool>("AutoRetainer.InventoryPolicy.OwnsControl").InvokeFunc(manualControl)))return Fail("manual control lost");
             if(phase<4 && live!=expected)return Fail("source fingerprint changed");
             var decision=phase<4?marketJudge(expected,retainer,true):new Decision(Outcome.Wait,"Awaiting acknowledgement of an already submitted action");
+            if(phase<4&&crossSaleGuard?.Invoke()==false)return Finish(reason:"Cross-retainer sale permission changed");
             if(phase<4 && !marketPreferencesReady())return Fail("market preferences unavailable");
             var priceOnlyWait=decision is {Outcome:Outcome.Wait,Reason:"No fresh competing price; disposal is blocked"};
             var facts=phase<4?view.Facts(expected.ItemId):null;

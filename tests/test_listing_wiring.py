@@ -4,6 +4,22 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 class ListingWiring(unittest.TestCase):
+    def test_cross_retainer_market_checks_preview_and_live_boundaries(self):
+        route=(ROOT/'Steward/Services/MarketQueue.CrossSales.cs').read_text(encoding='utf-8')
+        bell=(ROOT/'Steward/Plugin.ManualBell.cs').read_text(encoding='utf-8')
+        live=(ROOT/'Steward/Services/MarketQueue.cs').read_text(encoding='utf-8')
+        self.assertIn('!config.Silver.Owns(id)',route)
+        self.assertIn('!config.ExcludedSaleRetainers.Contains(id)',route)
+        self.assertIn('marketJudge(stock,source,false)',route)
+        self.assertIn('marketJudge(stock,seller,false)',route)
+        self.assertLess(route.index('if(preview||plan.Count==0)return [];'),route.index('crossSales.AddRange(plan)'))
+        self.assertIn('if(preview||config.LogOnly||',bell)
+        self.assertIn('sale.Stored==stock',route)
+        self.assertIn('StockTransition.Removed(sale.Stored',route)
+        self.assertIn('sale.Carried=arrivals[0]',route)
+        self.assertIn('selected!=seller',route)
+        self.assertLess(live.index('crossSaleGuard?.Invoke()'),live.index('confirmAttempted=true;'))
+
     def test_sale_value_dispatch_requires_readback_not_callback_return(self):
         ui=(ROOT/'Steward/Services/NativeUi.cs').read_text(encoding='utf-8')
         dispatch=ui.split('public bool SetRetainerSaleValue')[1].split('public int DresserCategory')[0]

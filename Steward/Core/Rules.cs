@@ -170,6 +170,7 @@ public static class Rules
         var rule = settings.Sales.FirstOrDefault(r => r.Matches(item, stock, retainer));
         var saleRejected=false;
         var noRecentSales=false;
+        string? adjustedPrice=null;
         if(item.Marketable)
         {
             if(world==0)return new(Outcome.Wait,"Current world is unavailable; market valuation is blocked");
@@ -191,6 +192,9 @@ public static class Rules
                         (rule.MinimumDailySales==null||value.DailySales>=rule.MinimumDailySales))
                         return new(Outcome.Market,SaleReason((rule.Priority(value.Average,quantity)>0?"Low-priority sale; fill spare slots: ":"Matches average-value and sales-velocity rule: ")+rule.Name),rule,(uint)Math.Floor(value.Average!.Value),MaximumRemovable:removable);
                     saleRejected=true;
+                    if(current&&value.ReportedAverage is double reported&&value.Average is double typical&&
+                        (typical<rule.ListingMinimumUnit||typical*quantity<rule.ListingMinimumTotal))
+                        adjustedPrice=$"Typical sale price {typical:N0} gil failed the sale floor after high outliers inflated the reported average to {reported:N0} gil";
                 }
                 // An old value can propose a sale. Without explicit zero-sales evidence, incomplete or stale history holds disposal.
                 if(!current)return new(Outcome.Wait,"Older sale value retained; disposal held without recent sales",rule,SaleRejected:saleRejected);
@@ -213,7 +217,8 @@ public static class Rules
         if(!item.Equipment && !settings.AllowsNonEquipmentDisposal(item))
             return new(Outcome.Keep, "Non-equipment disposal requires explicit item permission",rule,SaleRejected:saleRejected);
         if(removable<stock.Quantity)return new(Outcome.Keep,"Stack contains a quantity reserve; whole-stack disposal blocked",rule);
-        string DisposalReason(string reason)=>noRecentSales ? "No sales recorded in the configured market history window; "+reason : reason;
+        string DisposalReason(string reason)=>noRecentSales ? "No sales recorded in the configured market history window; "+reason :
+            adjustedPrice==null?reason:adjustedPrice+"; "+reason;
         if(retainedBy!=null)return new(Outcome.Dispose,DisposalReason($"Verified separate copy on {retainedBy}; surplus may use AutoRetainer disposal rules"),rule,SaleRejected:saleRejected);
         return new(Outcome.Dispose, DisposalReason(collect ? "Exact copy already collected; surplus may use AutoRetainer disposal rules" : "Outside collection rules; use AutoRetainer disposal rules"),rule,SaleRejected:saleRejected);
     }

@@ -1,3 +1,4 @@
+using Dalamud.Bindings.ImGui;
 using Steward.Services;
 
 namespace Steward;
@@ -28,6 +29,44 @@ public sealed partial class Plugin
     private string? manualMarket;
     private ulong manualMarketOwner;
     private bool previewBellMarket;
+    private ulong crossMarketRun;
+    private readonly Dictionary<ulong,int> crossMarketCounts=[];
+    private readonly HashSet<(ulong Retainer,Core.Stock Source)> crossPreviewListings=[];
+    private void BeginCrossMarket(ulong character)
+    {
+        market.EndCrossSales();
+        crossMarketCounts.Clear();crossPreviewListings.Clear();
+        crossMarketRun=config.CrossRetainerSales&&character==attached&&character==player.ContentId?character:0;
+    }
+    private void DrawCrossSaleSources()
+    {
+        ImGui.TextWrapped("The Market quick action tries each retainer's own stock first. When a selected source is full, Steward can list its gear on other eligible retainers.");
+        foreach(var id in view.Retainers.Where(market.CrossSaleRetainer).OrderBy(id=>view.RetainerNames.GetValueOrDefault(id)))
+        {
+            var selected=config.CrossSaleSources.Contains(id);
+            if(ImGui.Checkbox($"{view.RetainerNames.GetValueOrDefault(id,id.ToString())}##cross{id}",ref selected))
+            {
+                if(selected)config.CrossSaleSources.Add(id);else config.CrossSaleSources.Remove(id);
+                SavePolicy();
+            }
+        }
+    }
+    private ulong[] PlanCrossSales(ulong character,ulong[] marketCounts,bool preview)
+    {
+        if(character!=crossMarketRun||character!=attached||character!=player.ContentId||!config.Connected||executionFault||ownsPostprocess||
+            !config.CrossRetainerSales||!config.EffectiveFeatures.NewListings||AutoDutyCoordination.OwnsTravel(pi))return [];
+        crossMarketRun=0;
+        for(var i=0;i+1<marketCounts.Length;i+=2)
+            if(crossMarketCounts.TryGetValue(marketCounts[i],out var observed))marketCounts[i+1]=(ulong)observed;
+        crossMarketCounts.Clear();
+        RefreshProtection();
+        try
+        {
+            return market.PlanCrossSales(marketCounts,retainer=>inventoryMemory.ObservedBags(character,retainer)?
+                .Where(s=>!crossPreviewListings.Contains((retainer,s))).ToArray(),preview||config.LogOnly);
+        }
+        finally{crossPreviewListings.Clear();}
+    }
     private string BellAvailability(string action,ulong retainer)
     {
         if(!player.IsLoaded || attached==0 || attached!=player.ContentId || !config.Connected) return "Connect Steward on this character.";
@@ -52,6 +91,18 @@ public sealed partial class Plugin
         var preview=action.StartsWith("Preview/",StringComparison.Ordinal);
         if(preview)action=action[8..];
         var retainer=view.RetainerNames.FirstOrDefault(p=>p.Value==name).Key;
+        if(action is "CrossSource" or "CrossSell")
+        {
+            if(preview||config.LogOnly||BellAvailability("Market",retainer)!=""||!market.HasCrossSaleVisit(retainer,action=="CrossSource"))return false;
+            ownsPostprocess=true;
+            nextPostprocessRelease=0;
+            manualMarket=action;
+            manualMarketOwner=retainer;
+            openingInventory=action=="CrossSource";
+            openingMarket=!openingInventory;
+            marketOpenDeadline=Environment.TickCount64+15000;
+            return true;
+        }
         if(retainer==0 || action is not ("Market" or "List" or "Reprice" or "Review") || BellAvailability(action,retainer)!="") return false;
         ownsPostprocess=true;
         nextPostprocessRelease=0;
@@ -66,6 +117,11 @@ public sealed partial class Plugin
     private void LogBellMarketPreview(string action)
     {
         var preview=market.PreviewMarket();
+        if(crossMarketRun==player.ContentId&&action=="Market"&&preview.Plan!=null)
+        {
+            crossMarketCounts[preview.Retainer]=20-preview.Plan.FreeSlotsRemaining;
+            foreach(var listing in preview.Plan.Listings)crossPreviewListings.Add((preview.Retainer,listing.Source));
+        }
         Record($"Market preview for {view.RetainerNames.GetValueOrDefault(preview.Retainer)}: {preview.Status}");
         if(action is "Review" or "Market")
         {

@@ -165,6 +165,9 @@ public sealed partial class Plugin
         return new("pricing","Market settings",new Topic("Automation",
             new("retainers","Eligible sale retainers",()=>DrawRetainerSelection(config.ExcludedSaleRetainers,false)),
             Toggle("List new items",f.NewListings,v=>f.NewListings=v),
+            Toggle("Use spare market slots on other retainers",config.CrossRetainerSales,v=>config.CrossRetainerSales=v)
+                with {DisabledReason=()=>f.NewListings?null:"Enable new listings first."},
+            new("crossSaleSources","Gear source retainers",DrawCrossSaleSources,Visible:()=>config.CrossRetainerSales),
             Toggle("Reprice existing listings",f.Repricing,v=>f.Repricing=v),
             Toggle("Apply sale rules to existing listings",f.ListingReturns,v=>f.ListingReturns=v),
             Toggle("Rotate expired listings",f.Rotation,v=>f.Rotation=v) with {DisabledReason=()=>f.NewListings?null:"Enable new listings first."},

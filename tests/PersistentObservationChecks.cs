@@ -46,6 +46,26 @@ static class PersistentObservationChecks
         }
         finally{Directory.Delete(directory,true);}
         string Summary(int count,string nq="1000",string velocity="0.1")=>"{\"worldID\":83,\"items\":{\"42\":{\"worldID\":83,\"itemID\":42,\"recentHistoryCount\":"+count+",\"averagePriceNQ\":"+nq+",\"nqSaleVelocity\":"+velocity+"}}}";
+        var skinHistory=Enumerable.Repeat(1,11).Concat([50000,50000,50000,10000,10000])
+            .Select(price=>new{hq=false,pricePerUnit=price}).ToArray();
+        var skinResponse=System.Text.Json.JsonSerializer.Serialize(new{worldID=83,itemID=5291,hasData=true,averagePriceNQ=10625.6875,
+            averagePriceHQ=0,nqSaleVelocity=18.178572,hqSaleVelocity=0,recentHistoryCount=16,minPriceNQ=1,recentHistory=skinHistory});
+        var skin=SaleStatistics.ParseCurrent(skinResponse,83,new HashSet<uint>{5291},now,requirePriceHistory:true);
+        check(skin.Single(s=>!s.Hq) is {Average:1,ReportedAverage:10625.6875,RecentSales:true,PriceHistoryChecked:true},
+            "Louisoix Animal Skin outliers are replaced by the verified median while preserving sales velocity");
+        var skimmed=SaleStatistics.ParseCurrent(skinResponse.Replace("\"recentHistoryCount\":16","\"recentHistoryCount\":17"),83,new HashSet<uint>{5291},now,requirePriceHistory:true);
+        check(skimmed.Single(s=>!s.Hq) is {Average:null,RecentSales:false},"Incomplete history cannot authorize an outlier-adjusted value");
+        var skinItem=new ItemFacts(5291,"Animal Skin",false,1,1,true,false,SourceKind.Ordinary,52);
+        var skinStock=new Stock(5291,false,838,0,0);
+        var skinRules=new RuleSettings{Quality=QualityMode.Combined,Sales=[new(){MinimumUnit=500,MinimumTotal=2500,MaximumStack=30,MinimumDailySales=1d/14}],
+            NonEquipmentDisposalCategories=[52]};
+        var skinEvidence=new Evidence{GearsetsReady=true,ReferencesReady=true,ArmoireKnown=true,DresserKnown=true,StatisticsRequired=true,
+            SaleStatistics=skin.ToDictionary(s=>(s.ItemId,s.Hq))};
+        check(Rules.Judge(skinItem,skinStock,skinRules,skinEvidence,83,now) is {Outcome:Outcome.Dispose,SaleRejected:true} cleaned&&cleaned.Reason.Contains("outliers"),
+            "Animal Skin leaves the market queue when verified typical value misses the existing floor");
+        skinRules.NonEquipmentDisposalCategories.Clear();
+        check(Rules.Judge(skinItem,skinStock,skinRules,skinEvidence,83,now).Outcome==Outcome.Keep,
+            "Correcting the Animal Skin price cannot override disposal permissions");
         var full=SaleStatistics.ParseCurrent(Summary(10),83,new HashSet<uint>{42,43},now);
         check(full.Count==4&&full.Single(s=>s.ItemId==42&&!s.Hq).RecentSales,"Compact summaries return valid world/quality data and explicit unknown missing IDs");
         check(full.Where(s=>s.ItemId==43).All(s=>s.Average==null),"Missing items cannot become zero-value disposal evidence");

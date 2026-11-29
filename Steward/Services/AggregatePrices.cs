@@ -38,7 +38,7 @@ public sealed class AggregatePrices : IDisposable
         {
             if(new FileInfo(path).Length>4*1024*1024)throw new InvalidDataException("Oversized statistics cache");
             foreach(var s in JsonSerializer.Deserialize<SaleStatistic[]>(File.ReadAllText(path))??[])
-                if(s!=null&&s.World>0&&s.ItemId>0&&(s.Average==null&&s.ValueObserved==null || s.Average is >0 and <=999999999&&s.ValueObserved.HasValue)&&
+                if(s!=null&&s.PriceHistoryChecked&&s.World>0&&s.ItemId>0&&(s.Average==null&&s.ValueObserved==null || s.Average is >0 and <=999999999&&s.ValueObserved.HasValue)&&
                     (s.ValueObserved==null||s.ValueObserved<=s.Fetched)&&s.Fetched<=DateTimeOffset.UtcNow&&(s.DailySales==null||double.IsFinite(s.DailySales.Value)&&s.DailySales>=0))
                     cache[(s.World,s.ItemId,s.Hq)]=s.HistoryTruncated?s with{DailySales=null,RecentSales=false}:s;
         }
@@ -133,7 +133,7 @@ public sealed class AggregatePrices : IDisposable
         try
         {
             var prefix=ids.Length==1?"":"items.";
-            var fields="itemIDs,worldID,unresolvedItems,"+string.Join(',',new[]{"itemID","worldID","lastUploadTime","hasData","averagePriceNQ","averagePriceHQ","nqSaleVelocity","hqSaleVelocity","recentHistoryCount","minPriceNQ","minPriceHQ"}.Select(f=>prefix+f));
+            var fields="itemIDs,worldID,unresolvedItems,"+string.Join(',',new[]{"itemID","worldID","lastUploadTime","hasData","averagePriceNQ","averagePriceHQ","nqSaleVelocity","hqSaleVelocity","recentHistoryCount","minPriceNQ","minPriceHQ","recentHistory.pricePerUnit","recentHistory.hq"}.Select(f=>prefix+f));
             using var response=await client.GetAsync($"https://universalis.app/api/v2/{world}/{string.Join(',',ids)}?listings=0&entries=500&statsWithin={(long)historyDays*86400000}&entriesWithin={(long)historyDays*86400}&fields={fields}",HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
             if(!response.IsSuccessStatusCode)
             {
@@ -148,7 +148,7 @@ public sealed class AggregatePrices : IDisposable
             using var buffer=new MemoryStream();var bytes=new byte[8192];int read;
             while((read=await stream.ReadAsync(bytes,token).ConfigureAwait(false))>0)
             {if(buffer.Length+read>limit)throw new InvalidDataException("Oversized sale summary response");buffer.Write(bytes,0,read);}
-            return new(world,ids,SaleStatistics.ParseCurrent(System.Text.Encoding.UTF8.GetString(buffer.ToArray()),world,ids.ToHashSet(),at,historyDays),null,null);
+            return new(world,ids,SaleStatistics.ParseCurrent(System.Text.Encoding.UTF8.GetString(buffer.ToArray()),world,ids.ToHashSet(),at,historyDays,requirePriceHistory:true),null,null);
         }
         catch(Exception ex)when(ex is HttpRequestException or OperationCanceledException or IOException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
         {return new(world,ids,[],ex.Message,null);}

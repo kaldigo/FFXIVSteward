@@ -4,7 +4,8 @@ namespace Steward.Core;
 
 // Historical value is deliberately separate from an identified competing listing.
 public sealed record SaleStatistic(uint World,uint ItemId,bool Hq,double? Average,double? DailySales,
-    DateTimeOffset Fetched,DateTimeOffset? ValueObserved,uint? MinimumListing,bool RecentSales,bool HistoryTruncated=false,int HistoryDays=4,bool NoSalesObserved=false);
+    DateTimeOffset Fetched,DateTimeOffset? ValueObserved,uint? MinimumListing,bool RecentSales,bool HistoryTruncated=false,int HistoryDays=4,bool NoSalesObserved=false,
+    bool PriceHistoryChecked=false,double? ReportedAverage=null);
 
 public static class SaleStatistics
 {
@@ -46,7 +47,7 @@ public static class SaleStatistics
         {Average=previous.Average,ValueObserved=previous.ValueObserved,RecentSales=false};
 
     // Current-market summaries calculate statistics before fields filtering; entries=0 would erase sale evidence.
-    public static IReadOnlyList<SaleStatistic> ParseCurrent(string json,uint world,IReadOnlySet<uint> requested,DateTimeOffset fetched,int historyDays=28)
+    public static IReadOnlyList<SaleStatistic> ParseCurrent(string json,uint world,IReadOnlySet<uint> requested,DateTimeOffset fetched,int historyDays=28,bool requirePriceHistory=false)
     {
         using var doc=JsonDocument.Parse(json);var root=doc.RootElement;
         if(world==0||root.ValueKind!=JsonValueKind.Object||!root.TryGetProperty("worldID",out var scope)||scope.ValueKind!=JsonValueKind.Number||!scope.TryGetUInt32(out var w)||w!=world)
@@ -66,11 +67,33 @@ public static class SaleStatistics
             double? Number(string key)=>row.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out var n)&&double.IsFinite(n)&&n>=0?n:null;
             var count=Number("recentHistoryCount");
             var complete=count is >=0 and <500 && count==Math.Floor(count.Value);
+            List<uint> normal=[],high=[];
+            var historyChecked=false;
+            if(complete&&row.TryGetProperty("recentHistory",out var transactions)&&transactions.ValueKind==JsonValueKind.Array&&transactions.GetArrayLength()==count)
+            {
+                historyChecked=true;
+                foreach(var sale in transactions.EnumerateArray())
+                {
+                    if(sale.ValueKind!=JsonValueKind.Object||!sale.TryGetProperty("pricePerUnit",out var price)||price.ValueKind!=JsonValueKind.Number||
+                        !price.TryGetUInt32(out var unit)||unit is 0 or >999999999||!sale.TryGetProperty("hq",out var quality)||
+                        quality.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {historyChecked=false;break;}
+                    (quality.GetBoolean()?high:normal).Add(unit);
+                }
+            }
             foreach(var hq in new[]{false,true})
             {
                 var reportedAverage=Number(hq?"averagePriceHQ":"averagePriceNQ");
                 var average=reportedAverage;
                 if(average is <=0 or >999999999||count is null or <=0)average=null;
+                var prices=hq?high:normal;
+                if(requirePriceHistory&&complete&&average.HasValue&&(!historyChecked||prices.Count==0))average=null;
+                if(historyChecked&&prices.Count>=3&&average is double mean)
+                {
+                    prices.Sort();
+                    var median=((double)prices[(prices.Count-1)/2]+prices[prices.Count/2])/2;
+                    if(mean>=5*median)average=median;
+                }
                 var daily=complete?Number(hq?"hqSaleVelocity":"nqSaleVelocity"):null;
                 // In a complete response, a nonempty history can also be entirely the other quality.
                 var otherVelocity=Number(hq?"nqSaleVelocity":"hqSaleVelocity");
@@ -80,7 +103,7 @@ public static class SaleStatistics
                 var minimum=Number(hq?"minPriceHQ":"minPriceNQ");
                 values.Add(new(world,id,hq,average,daily,fetched,average.HasValue?fetched:null,
                     minimum is >=1 and <=999999999?(uint)minimum.Value:null,average.HasValue&&daily is >0,
-                    !complete,historyDays,noSales));
+                    !complete,historyDays,noSales,historyChecked||!complete,average.HasValue&&average!=reportedAverage?reportedAverage:null));
             }
         }
         if(root.TryGetProperty("items",out var rows)&&rows.ValueKind==JsonValueKind.Object)
