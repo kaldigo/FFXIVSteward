@@ -24,7 +24,7 @@ public sealed unsafe partial class MarketQueue
         !AutoDutyCoordination.OwnsTravel(pi);
 
     private bool CrossSaleEligible(Stock stock,ulong source,ulong seller)=>
-        source!=seller&&CrossSaleRetainer(source)&&CrossSaleRetainer(seller)&&config.CrossSaleSources.Contains(source)&&
+        source!=seller&&CrossSaleRetainer(source)&&CrossSaleRetainer(seller)&&config.CrossSaleSources.Contains(source)&&!config.CrossSaleSources.Contains(seller)&&
         stock.Quantity==1&&view.Facts(stock.ItemId) is {Equipment:true,Marketable:true}&&
         marketJudge(stock,source,false) is {Outcome:Outcome.Market,MaximumRemovable:>=1}&&
         marketJudge(stock,seller,false) is {Outcome:Outcome.Market,MaximumRemovable:>=1};
@@ -39,13 +39,13 @@ public sealed unsafe partial class MarketQueue
         {
             if(marketCounts[i+1]>20||!counts.TryAdd(marketCounts[i],(int)marketCounts[i+1]))return [];
         }
-        var sources=counts.Where(p=>p.Value==20&&CrossSaleRetainer(p.Key)&&config.CrossSaleSources.Contains(p.Key))
+        var sources=counts.Where(p=>CrossSaleRetainer(p.Key)&&config.CrossSaleSources.Contains(p.Key))
             .SelectMany(p=>(observedBags(p.Key)??[]).Select(stock=>(Owner:p.Key,Stock:stock))).ToArray();
         var carried=view.Items.Select(s=>s.ItemId).ToHashSet();
         var free=Math.Max(0,InventoryView.FreeBagSlots()-1);
         var now=DateTimeOffset.UtcNow;
         List<CrossSale> plan=[];
-        foreach(var (seller,listed) in counts.Where(p=>p.Value<20&&CrossSaleRetainer(p.Key)).OrderBy(p=>p.Value))
+        foreach(var (seller,listed) in counts.Where(p=>p.Value<20&&CrossSaleRetainer(p.Key)&&!config.CrossSaleSources.Contains(p.Key)).OrderBy(p=>p.Value))
         {
             var candidates=new List<(CrossSale Sale,int Priority,double Turnover)>();
             foreach(var (source,stock) in sources)

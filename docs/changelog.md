@@ -1,3 +1,7 @@
+## Cross-retainer source selection
+
+The Market quick action considers eligible gear left on the selected sources after their own market passes, even when a source has open slots. Other eligible retainers can sell that gear from their spare slots.
+
 ## Typical sale prices and spare market slots
 
 Use the median when a complete sales history has at least three transactions of the same quality and its reported average is at least five times the median. Existing sale floors and disposal protections still apply.

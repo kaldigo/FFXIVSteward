@@ -10,6 +10,8 @@ class ListingWiring(unittest.TestCase):
         live=(ROOT/'Steward/Services/MarketQueue.cs').read_text(encoding='utf-8')
         self.assertIn('!config.Silver.Owns(id)',route)
         self.assertIn('!config.ExcludedSaleRetainers.Contains(id)',route)
+        self.assertIn('!config.CrossSaleSources.Contains(seller)',route)
+        self.assertNotIn('p.Value==20',route)
         self.assertIn('marketJudge(stock,source,false)',route)
         self.assertIn('marketJudge(stock,seller,false)',route)
         self.assertLess(route.index('if(preview||plan.Count==0)return [];'),route.index('crossSales.AddRange(plan)'))

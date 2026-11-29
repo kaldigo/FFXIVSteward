@@ -40,7 +40,7 @@ public sealed partial class Plugin
     }
     private void DrawCrossSaleSources()
     {
-        ImGui.TextWrapped("The Market quick action tries each retainer's own stock first. When a selected source is full, Steward can list its gear on other eligible retainers.");
+        ImGui.TextWrapped("The Market quick action tries each retainer's own stock first, then offers remaining gear from these sources to other eligible retainers with room.");
         foreach(var id in view.Retainers.Where(market.CrossSaleRetainer).OrderBy(id=>view.RetainerNames.GetValueOrDefault(id)))
         {
             var selected=config.CrossSaleSources.Contains(id);
