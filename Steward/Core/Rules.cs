@@ -8,7 +8,9 @@ public sealed record ItemFacts(uint Id, string Name, bool Equipment, byte Rarity
     bool Marketable, bool ArmoireEligible, SourceKind Source, uint Category, uint NpcPrice = 0, bool DesignedForGlamour = false, bool HasItemAction = false, bool IsTopRankMateria = false, bool RepeatableStarter = false)
 {
     public string? RelicFamily { get; init; }
-    public uint DisposalCategory => Category==SaleRule.Materia ? SaleCategory : Category;
+    public DutyCurrencyKind DutyCurrency { get; init; }
+    public uint DisposalCategory => DutyCurrency==DutyCurrencyKind.Legacy ? Steward.Core.DutyCurrency.LegacyCategory :
+        Category==SaleRule.Materia ? SaleCategory : Category;
     public uint SaleCategory => Category switch
     {
         SaleRule.OrchestrionRoll => HasItemAction ? SaleRule.FinishedRoll : SaleRule.RollMaterial,
@@ -75,8 +77,9 @@ public sealed class RuleSettings
     public Dictionary<uint,uint> QuantityReserves { get; set; } = [];
     public HashSet<uint> NonEquipmentDisposal { get; set; } = [];
     public HashSet<uint> NonEquipmentDisposalCategories { get; set; } = [];
-    public bool AllowsNonEquipmentDisposal(ItemFacts item)=>!item.Equipment&&
-        (NonEquipmentDisposal.Contains(item.Id)||NonEquipmentDisposalCategories.Contains(item.DisposalCategory)||NonEquipmentDisposalCategories.Contains(item.Category));
+    public bool AllowsNonEquipmentDisposal(ItemFacts item)=>!item.Equipment&&item.DutyCurrency!=DutyCurrencyKind.Protected&&
+        (item.DutyCurrency==DutyCurrencyKind.Legacy?NonEquipmentDisposalCategories.Contains(DutyCurrency.LegacyCategory):
+        NonEquipmentDisposal.Contains(item.Id)||NonEquipmentDisposalCategories.Contains(item.DisposalCategory)||NonEquipmentDisposalCategories.Contains(item.Category));
     public HashSet<uint> CommonGlamour { get; set; } = [];
     public List<SaleRule> Sales { get; set; } = [];
     public int MaximumPriceAgeMinutes { get; set; } = 30; // Native/imported listing evidence only.
@@ -220,6 +223,8 @@ public static class Rules
         string DisposalReason(string reason)=>noRecentSales ? "No sales recorded in the configured market history window; "+reason :
             adjustedPrice==null?reason:adjustedPrice+"; "+reason;
         if(retainedBy!=null)return new(Outcome.Dispose,DisposalReason($"Verified separate copy on {retainedBy}; surplus may use AutoRetainer disposal rules"),rule,SaleRejected:saleRejected);
-        return new(Outcome.Dispose, DisposalReason(collect ? "Exact copy already collected; surplus may use AutoRetainer disposal rules" : "Outside collection rules; use AutoRetainer disposal rules"),rule,SaleRejected:saleRejected);
+        return new(Outcome.Dispose, DisposalReason(item.DutyCurrency==DutyCurrencyKind.Legacy?
+            "Verified older normal-duty exchange token; all known duties allow unrestricted parties":
+            collect ? "Exact copy already collected; surplus may use AutoRetainer disposal rules" : "Outside collection rules; use AutoRetainer disposal rules"),rule,SaleRejected:saleRejected);
     }
 }

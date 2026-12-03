@@ -1,3 +1,7 @@
+## Legacy normal raid and trial tokens
+
+An opt-in non-equipment disposal category covers verified normal-duty exchange tokens from previous expansions when their source duties currently allow unrestricted parties. Current, Savage, Extreme, Alliance, and unverified tokens stay outside this category. The existing AutoRetainer storage plans still handle ordinary currency storage.
+
 ## Cross-retainer source selection
 
 The Market quick action considers eligible gear left on the selected sources after their own market passes, even when a source has open slots. Other eligible retainers can sell that gear from their spare slots.

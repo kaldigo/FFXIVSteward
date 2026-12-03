@@ -3,6 +3,32 @@ using Steward.Core;
 var total=0;
 void Check(bool condition,string name) { total++; if(!condition) throw new Exception(name); }
 {
+    var tokens=DutyCurrency.Load();
+    Check(tokens[19122].SequenceEqual(new uint[]{255})&&tokens.ContainsKey(43547),"Legacy crystalloid and current Arcadion blade have reviewed source rows");
+    Check(!tokens.ContainsKey(19118)&&!tokens.ContainsKey(19109)&&!tokens.ContainsKey(22599),"Savage books, Extreme totems and mixed normal/Extreme scales are outside the catalog");
+    Check(DutyCurrency.IsLegacy(5,[(4u,true,true)]),"Old Endwalker normal duty permitting unrestricted parties qualifies");
+    Check(!DutyCurrency.IsLegacy(5,[(5u,true,true)])&&DutyCurrency.IsLegacy(6,[(5u,true,true)]),"Newest expansion follows the installed game");
+    Check(!DutyCurrency.IsLegacy(5,[(4u,true,false)])&&!DutyCurrency.IsLegacy(5,[(4u,true,true),(4u,false,true)])&&
+        !DutyCurrency.IsLegacy(5,[]),"Restricted, mixed difficulty and missing sources are held");
+    var token=new ItemFacts(19122,"Deltascape Crystalloid",false,1,1,false,false,SourceKind.NormalRaid,61){DutyCurrency=DutyCurrencyKind.Legacy};
+    var stack=new Stock(token.Id,false,12,0,3);
+    var rules=new RuleSettings{NonEquipmentDisposalCategories=[61]};
+    var facts=new Evidence{ReferencesReady=true,GearsetsReady=true};
+    Decision Decide(ItemFacts item)=>Rules.Judge(item,stack,rules,facts,83,DateTimeOffset.UtcNow);
+    Check(Decide(token).Outcome==Outcome.Keep,"A broad Miscellany permission cannot opt in a legacy token");
+    rules.NonEquipmentDisposalCategories.Add(DutyCurrency.LegacyCategory);
+    rules.NonEquipmentDisposalCategories.Remove(61);
+    Check(DutyCurrency.CanDiscard(token,Decide(token)),"Explicit legacy permission permits the full verified stack");
+    foreach(var protectedItem in new[]{token with{DutyCurrency=DutyCurrencyKind.Protected},token with{Source=SourceKind.SavageRaid},
+        token with{Source=SourceKind.HighEnd},token with{Source=SourceKind.AllianceRaid},token with{Source=SourceKind.Unknown},token with{DutyCurrency=DutyCurrencyKind.None}})
+        Check(Decide(protectedItem).Outcome==Outcome.Keep,"Locked-out and unrelated currencies stay protected");
+    rules.QuantityReserves[token.Id]=1;
+    Check(!DutyCurrency.CanDiscard(token,Decide(token)),"Whole-stack discard cannot consume a reserve");
+    rules.QuantityReserves.Clear();
+    rules.Keep.Add(token.Id);
+    Check(Decide(token).Outcome==Outcome.Keep,"Keep overrides still protect a reviewed token");
+}
+{
     var saved=new FeatureSettings();
     var duty=WorkflowFilter.Apply(saved,7);
     Check(duty.OverflowStorage&&!duty.AnyMarket&&!duty.DresserCollection&&!duty.ArmoireStorage&&!duty.Disposal,"AutoDuty preset cannot leak into market, glamour or disposal work");

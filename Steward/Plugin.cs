@@ -131,6 +131,8 @@ public sealed partial class Plugin : IDalamudPlugin
         pi.GetIpcProvider<ulong,uint,bool>("Steward.InventoryPolicy.NonEquipmentDisposalSelected").RegisterFunc((character,id)=>
             player.IsLoaded&&character==player.ContentId&&attached==character&&config.Connected&&view.Facts(id) is {} item&&
             !config.Rules.IsIgnored(item)&&config.Rules.AllowsNonEquipmentDisposal(item));
+        pi.GetIpcProvider<ulong,bool>("Steward.InventoryPolicy.LegacyDutyDiscardEnabled").RegisterFunc(LegacyDutyDiscardEnabled);
+        pi.GetIpcProvider<ulong,uint,bool>("Steward.InventoryPolicy.LegacyDutyDiscardSelected").RegisterFunc(LegacyDutyDiscardSelected);
         pi.GetIpcProvider<string,ulong,string>("Steward.Bell.Availability").RegisterFunc(BellAvailability);
         pi.GetIpcProvider<object>("Steward.Bell.Stop").RegisterAction(Stop);
         pi.GetIpcProvider<string,object>("Steward.Bell.Start").RegisterAction(StartBellAction);
@@ -324,9 +326,11 @@ public sealed partial class Plugin : IDalamudPlugin
             if(action is "Store" or "Retrieve" && !config.Storage.RetainerEnabled(target))return "Deny";
             if(action=="Store"&&view.StorageBlock(stock,target)!=null)return "Deny";
             LogPolicyProposal(action,stock,decision);
-            var discardAllowed=action!="Discard"||view.Facts(id) is {} discardItem&&
+            var legacyDiscard=action=="Discard"&&stock.Container<4&&LegacyDutyDiscardSelected(player.ContentId,id)&&
+                view.Facts(id) is {} token&&DutyCurrency.CanDiscard(token,decision);
+            var discardAllowed=action!="Discard"||legacyDiscard||view.Facts(id) is {} discardItem&&
                 stock.Container<4&&StoragePolicy.CanDiscardSurplus(discardItem,stock,decision,view.Evidence);
-            var allow=discardAllowed&&config.EffectiveFeatures.Allows(action,decision.Outcome)&&ActionPolicy.Allows(action,decision.Outcome,config.ExecutionEnabled,config.Connected,executionFault,
+            var allow=discardAllowed&&(legacyDiscard||config.EffectiveFeatures.Allows(action,decision.Outcome))&&ActionPolicy.Allows(action,decision.Outcome,config.ExecutionEnabled,config.Connected,executionFault,
                 market.Queue.Running||ownsPostprocess,ownsPostprocess);
             var key=$"{id}/{action}/{allow}/{decision.Reason}";
             if(!recentDecisions.TryGetValue(key,out var at)||Environment.TickCount64-at>60000)
@@ -564,6 +568,8 @@ public sealed partial class Plugin : IDalamudPlugin
         pi.GetIpcProvider<ulong,uint,bool>("Steward.InventoryPolicy.SurplusDiscardSelected").UnregisterFunc();
             pi.GetIpcProvider<ulong,ulong,bool>("Steward.InventoryPolicy.CleanupRetainerAllowed").UnregisterFunc();
             pi.GetIpcProvider<ulong,uint,bool>("Steward.InventoryPolicy.NonEquipmentDisposalSelected").UnregisterFunc();
+            pi.GetIpcProvider<ulong,bool>("Steward.InventoryPolicy.LegacyDutyDiscardEnabled").UnregisterFunc();
+            pi.GetIpcProvider<ulong,uint,bool>("Steward.InventoryPolicy.LegacyDutyDiscardSelected").UnregisterFunc();
             pi.GetIpcProvider<string,string>(Endpoint).UnregisterFunc();
             pi.GetIpcProvider<ulong,bool>("Steward.InventoryPolicy.OverflowNeeded").UnregisterFunc();
             pi.GetIpcProvider<ulong,string,object>("Steward.InventoryPolicy.Fault").UnregisterAction();

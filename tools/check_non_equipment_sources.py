@@ -33,3 +33,12 @@ for item in evidence['items']:
 assert sorted(expected) == index['items']
 assert evidence['revision'] in index['provenance']
 print(f'Verified {len(expected)} non-equipment duty sources against frozen acquisition evidence.')
+tokens = json.loads((root / 'Steward/data/normal-duty-currencies.json').read_text(encoding='utf-8'))['items']
+routes_by_item = {row['item']: row['routes'] for row in evidence['items']}
+assert len(tokens) == len({row[0] for row in tokens})
+for item, *duties in tokens:
+    routes = routes_by_item[item]
+    assert duties and sorted({route['contentFinderCondition'] for route in routes}) == duties
+    assert all(route['type'] in (4, 5) and not route['alliance'] and
+               not route['highEnd'] and route['kind'] not in (5, 6) for route in routes)
+print(f'Verified the exact frozen source duty IDs for {len(tokens)} exchange tokens.')

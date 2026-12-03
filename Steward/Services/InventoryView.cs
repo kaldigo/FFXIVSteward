@@ -22,6 +22,7 @@ public sealed unsafe class InventoryView
     private readonly HashSet<uint> repeatableMaterials;
     private readonly HashSet<uint> questRewards;
     private readonly IReadOnlyDictionary<uint,SourceKind> nonEquipmentDuties=AcquisitionSources.Load("non-equipment-duty-sources.json");
+    private readonly Dictionary<uint,DutyCurrencyKind> dutyCurrencies=[];
     private readonly HashSet<uint> cabinetItems;
     private readonly Dictionary<uint,ItemFacts> itemMetadata=[];
     private readonly IReadOnlyDictionary<uint,SourceKind> acquisitionSources=AcquisitionSources.Load();
@@ -77,6 +78,8 @@ public sealed unsafe class InventoryView
         }
         var disposalNames=new Dictionary<uint,string>(Categories);
         var disposalDetails=new Dictionary<uint,(uint Icon,byte Major,byte Minor)>(CategoryDetails);
+        disposalNames[DutyCurrency.LegacyCategory]="Legacy normal raid and trial tokens";
+        disposalDetails[DutyCurrency.LegacyCategory]=CategoryDetails[DutyCurrency.Miscellany];
         if(saleNames.ContainsKey(SaleRule.TopMateria))
         {
             disposalNames.Remove(SaleRule.Materia);disposalDetails.Remove(SaleRule.Materia);
@@ -84,6 +87,18 @@ public sealed unsafe class InventoryView
             {disposalNames[id]=saleNames[id];disposalDetails[id]=saleDetails[id];}
         }
         DisposalCategories=disposalNames;DisposalCategoryDetails=disposalDetails;
+        var latestExpansion=data.GetExcelSheet<Sheets.ExVersion>().Where(r=>!string.IsNullOrWhiteSpace(r.Name.ToString()))
+            .Select(r=>r.RowId).DefaultIfEmpty().Max();
+        var dutyRows=data.GetExcelSheet<Sheets.ContentFinderCondition>();
+        foreach(var (id,duties) in DutyCurrency.Load())
+            dutyCurrencies[id]=DutyCurrency.IsLegacy(latestExpansion,duties.Select(duty=>
+            {
+                if(!dutyRows.TryGetRow(duty,out var row)||!row.TerritoryType.IsValid)return (0u,false,false);
+                var expansion=row.RequiredExVersion.RowId;
+                return (expansion,!row.HighEndDuty&&!row.PvP&&!row.AllianceRoulette&&
+                    row.TerritoryType.Value.ExVersion.RowId==expansion&&
+                    (row.ContentType.RowId==5&&row.NormalRaidRoulette||row.ContentType.RowId==4&&row.TrialRoulette),row.AllowUndersized);
+            }))?DutyCurrencyKind.Legacy:DutyCurrencyKind.Protected;
         SaleCategories = saleNames;
         SaleCategoryDetails = saleDetails;
         cabinet=data.GetExcelSheet<Sheets.Cabinet>().Where(r=>r.Item.RowId!=0).Select(r=>(r.RowId,r.Item.RowId)).ToArray();
@@ -180,12 +195,15 @@ public sealed unsafe class InventoryView
             // IsGlamorous means dresser-compatible, not cosmetic-purpose gear.
             facts=new(id,row.Name.ToString(),row.EquipSlotCategory.RowId!=0,row.Rarity,row.LevelEquip,
                 !row.IsUntradable && row.ItemSearchCategory.RowId!=0,cabinetItems.Contains(id),row.IsPvP?SourceKind.Special:SourceKind.Unknown,
-                row.ItemUICategory.RowId,row.PriceLow,row.LevelItem.RowId==1,row.ItemAction.RowId!=0,topMateria.Contains(id),repeatableStarters.Contains(id)){RelicFamily=RelicEquipment.Family(id)};
+                row.ItemUICategory.RowId,row.PriceLow,row.LevelItem.RowId==1,row.ItemAction.RowId!=0,topMateria.Contains(id),repeatableStarters.Contains(id))
+                {RelicFamily=RelicEquipment.Family(id),DutyCurrency=row.EquipSlotCategory.RowId==0&&row.IsUntradable&&row.ItemAction.RowId==0&&
+                    row.ItemUICategory.RowId==DutyCurrency.Miscellany?dutyCurrencies.GetValueOrDefault(id):DutyCurrencyKind.None};
             itemMetadata[id]=facts;
         }
         var source=config.Sources.GetValueOrDefault(id,repeatableStarters.Contains(id)||crafted.Contains(id)||fishable.Contains(id)||repeatableMaterials.Contains(id)?SourceKind.Ordinary:SourceKind.Unknown);
         if(!facts.Equipment&&source==SourceKind.Unknown)
-            source=nonEquipmentDuties.GetValueOrDefault(id,questRewards.Contains(id)?SourceKind.Special:SourceKind.Unknown);
+            source=facts.DutyCurrency==DutyCurrencyKind.Legacy?(questRewards.Contains(id)?SourceKind.Special:SourceKind.NormalRaid):
+                nonEquipmentDuties.GetValueOrDefault(id,questRewards.Contains(id)?SourceKind.Special:SourceKind.Unknown);
         source=AcquisitionSources.Merge(source,acquisitionSources.GetValueOrDefault(id));
         source=AcquisitionSources.Merge(source,config.DutySources.GetValueOrDefault(id));
         source=AcquisitionSources.Merge(source,facts.Source);

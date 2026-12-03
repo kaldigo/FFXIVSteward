@@ -105,7 +105,9 @@ class FeatureWiring(unittest.TestCase):
 
     def test_permissions_and_review_are_gated_without_changing_rules(self):
         plugin=(ROOT/'Plugin.cs').read_text()
-        self.assertIn('config.EffectiveFeatures.Allows(action,decision.Outcome)&&ActionPolicy.Allows(',plugin)
+        self.assertIn('(legacyDiscard||config.EffectiveFeatures.Allows(action,decision.Outcome))&&ActionPolicy.Allows(',plugin)
+        self.assertIn('action=="Discard"&&stock.Container<4&&LegacyDutyDiscardSelected',plugin)
+        self.assertIn('DutyCurrency.CanDiscard(token,decision)',plugin)
         review=(ROOT/'Plugin.Review.cs').read_text()
         self.assertIn('if(!config.Features.Enabled(decision.Outcome)&&!(decision.Outcome==Outcome.Dispose&&config.LogDisposal))',review)
         self.assertIn('"FeatureDisabled"',review)

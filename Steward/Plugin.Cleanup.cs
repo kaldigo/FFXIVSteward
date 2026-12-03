@@ -3,6 +3,13 @@ namespace Steward;
 
 public sealed partial class Plugin
 {
+    private bool LegacyDutyDiscardEnabled(ulong character)=>character!=0&&player.IsLoaded&&character==player.ContentId&&attached==character&&
+        config.Connected&&config.EffectiveFeatures.Disposal&&config.Rules.NonEquipmentDisposalCategories.Contains(Steward.Core.DutyCurrency.LegacyCategory);
+
+    private bool LegacyDutyDiscardSelected(ulong character,uint id)=>LegacyDutyDiscardEnabled(character)&&
+        view.Facts(id) is {NpcPrice:0,Marketable:false} item&&item.DutyCurrency==Steward.Core.DutyCurrencyKind.Legacy&&
+        !config.Rules.IsIgnored(item)&&!config.Rules.Keep.Contains(id);
+
     private bool SurplusDiscardSelected(ulong character,uint id)
     {
         if(!player.IsLoaded||character!=player.ContentId||view.Character!=character||

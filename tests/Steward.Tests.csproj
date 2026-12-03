@@ -7,6 +7,7 @@
   <EmbeddedResource Include="../Steward/data/relic-equipment.json" LogicalName="relic-equipment.json" />
   <EmbeddedResource Include="../Steward/data/acquisition-sources.json" LogicalName="acquisition-sources.json" />
   <EmbeddedResource Include="../Steward/data/non-equipment-duty-sources.json" LogicalName="non-equipment-duty-sources.json" />
+  <EmbeddedResource Include="../Steward/data/normal-duty-currencies.json" LogicalName="normal-duty-currencies.json" />
   <EmbeddedResource Include="../Steward/data/common-glamour.json" LogicalName="Steward.data.common-glamour.json" />
   <EmbeddedResource Include="../docs/data/common-glamour-evidence.json" LogicalName="CommonGlamourEvidence" />
  </ItemGroup>
