@@ -190,6 +190,7 @@ public sealed unsafe partial class MarketQueue : IDisposable
             var agentState=agent==null?"absent":$"source={(uint)agent->SellItemInventoryType}:{agent->SellItemInventorySlot}, addon={agent->RetainerSellAddonId}, price={agent->SellItemUnitPrice}, quantity={agent->SellItemQuantity}";
             var dialogState=dialog==null?"absent":$"id={dialog->Id}, price={(dialog->AskingPrice==null?-1:dialog->AskingPrice->Value)}, quantity={(dialog->Quantity==null?-1:dialog->Quantity->Value)}";
             history($"Market action rejected: item={expected.ItemId}, phase={phase}, confirm attempted={confirmAttempted}, reason={reason}; expected={expected}; live={InventoryView.ReadSlot(expected.Container,expected.Slot)}; planned={quantity} at {target}; agent={agentState}; dialog={dialogState}");
+            if(crossSaleGuard!=null&&!confirmAttempted)return Finish(reason:reason);
             throw new InvalidOperationException($"Market item {expected.ItemId}, phase {phase}: {reason}");
         }
         Queue.Add(new((reprice?"Reprice ":"List ")+expected.ItemId,()=>

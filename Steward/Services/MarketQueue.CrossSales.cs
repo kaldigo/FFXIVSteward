@@ -8,6 +8,7 @@ public sealed unsafe partial class MarketQueue
     private sealed record CrossSale(ulong Source,ulong Seller,Stock Stored,uint Estimate)
     {
         public Stock? Carried {get;set;}
+        public string? HoldReason {get;set;}
     }
     private readonly List<CrossSale> crossSales=[];
     private CrossSale? crossRetrieval;
@@ -87,6 +88,13 @@ public sealed unsafe partial class MarketQueue
     public bool CanRetrieveCrossSale(Stock stock,ulong retainer)=>crossRetrieval is {} sale&&CrossSaleActive&&
         sale.Source==retainer&&sale.Stored==stock&&CrossSaleEligible(stock,retainer,sale.Seller)&&InventoryView.CanListStock(stock);
 
+    private StepResult HoldCrossSale(CrossSale sale,string reason)
+    {
+        sale.HoldReason=reason;
+        history($"Cross-retainer sale held: {sale.Stored.ItemId} from {view.RetainerNames.GetValueOrDefault(sale.Source)} for {view.RetainerNames.GetValueOrDefault(sale.Seller)}; {reason}");
+        return StepResult.Completed;
+    }
+
     public void WithdrawCrossSales(ulong source)
     {
         Queue.Begin();
@@ -98,20 +106,24 @@ public sealed unsafe partial class MarketQueue
             {
                 var manager=RetainerManager.Instance();
                 if(!CrossSaleActive||manager==null||manager->LastSelectedRetainerId!=source||
-                    !InventoryView.PlayerLoaded()||!InventoryView.Loaded(sale.Stored.Container))return StepResult.Failed;
-                if(!pi.GetIpcSubscriber<ulong,bool>("AutoRetainer.InventoryPolicy.OwnsHandoff").InvokeFunc(view.Character))return StepResult.Failed;
+                    !InventoryView.PlayerLoaded()||!InventoryView.Loaded(sale.Stored.Container))
+                    return attempted?StepResult.Failed:HoldCrossSale(sale,"Source retainer, inventory or workflow is unavailable");
+                if(!pi.GetIpcSubscriber<ulong,bool>("AutoRetainer.InventoryPolicy.OwnsHandoff").InvokeFunc(view.Character))
+                    return attempted?StepResult.Failed:HoldCrossSale(sale,"AutoRetainer handoff unavailable");
                 if(!attempted)
                 {
                     refreshProtection();
-                    if(!CrossSaleActive||!CrossSaleEligible(sale.Stored,source,sale.Seller)||!InventoryView.CanListStock(sale.Stored)||
-                        InventoryView.FreeBagSlots()<2||view.Items.Any(s=>s.ItemId==sale.Stored.ItemId))return StepResult.Failed;
+                    if(InventoryView.ListingSourceBlock(sale.Stored) is {} block)return HoldCrossSale(sale,block);
+                    if(!CrossSaleActive||!CrossSaleEligible(sale.Stored,source,sale.Seller))return HoldCrossSale(sale,"Live sale or protection rules no longer permit the transfer");
+                    if(InventoryView.FreeBagSlots()<2)return HoldCrossSale(sale,"Player bags need two free slots for withdrawal");
+                    if(view.Items.Any(s=>s.ItemId==sale.Stored.ItemId))return HoldCrossSale(sale,"A matching item is already in your inventory");
                     var payload=System.Text.Json.JsonSerializer.Serialize(new{sale.Stored.Container,sale.Stored.Slot,sale.Stored.ItemId,sale.Stored.Quantity,sale.Stored.Hq,Retainer=source});
                     crossRetrieval=sale;
                     attempted=true;
                     try
                     {
                         if(!pi.GetIpcSubscriber<ulong,string,bool>("AutoRetainer.InventoryPolicy.Retrieve").InvokeFunc(view.Character,payload))
-                        {attempted=false;return StepResult.Failed;}
+                        {attempted=false;return HoldCrossSale(sale,"AutoRetainer declined the live withdrawal");}
                     }
                     finally{crossRetrieval=null;}
                     return StepResult.Waiting;
@@ -141,10 +153,15 @@ public sealed unsafe partial class MarketQueue
             Queue.Add(new("Verify cross-retainer listing "+sale.Stored.ItemId,()=>
             {
                 if(!CrossSaleActive||sale.Carried is not {} carried||!MarketSnapshot(out var selected,out var listings)||selected!=seller||
-                    listings.Count>=20||!InventoryView.CanListStock(carried))return StepResult.Completed;
+                    listings.Count>=20)return HoldCrossSale(sale,"Selling retainer or free market slot is unavailable");
+                if(InventoryView.ListingSourceBlock(carried) is {} block)return HoldCrossSale(sale,block);
                 refreshProtection();
-                if(!CrossSaleEligible(carried,sale.Source,seller))return StepResult.Completed;
-                Enqueue(carried,seller,false,true,(_,success)=>{if(success)sale.Carried=null;},crossSaleGuard:()=>CrossSaleActive&&CrossSaleEligible(carried,sale.Source,seller));
+                if(!CrossSaleEligible(carried,sale.Source,seller))return HoldCrossSale(sale,"Live sale or protection rules no longer permit the listing");
+                Enqueue(carried,seller,false,true,(_,success)=>
+                {
+                    if(success)sale.Carried=null;
+                    else sale.HoldReason="Listing attempt ended before acknowledgement; see the market decision";
+                },crossSaleGuard:()=>CrossSaleActive&&CrossSaleEligible(carried,sale.Source,seller));
                 return StepResult.Completed;
             },CanSkip:()=>true));
         }
@@ -153,7 +170,10 @@ public sealed unsafe partial class MarketQueue
     public void EndCrossSales()
     {
         var remaining=crossSales.Where(p=>p.Carried!=null).Select(p=>view.Facts(p.Stored.ItemId)?.Name??p.Stored.ItemId.ToString()).ToArray();
+        var held=crossSales.Count(p=>p.HoldReason!=null);
         crossSales.Clear();crossCharacter=0;crossWorld=0;crossRetrieval=null;
-        if(remaining.Length>0)notify("Cross-retainer sales left gear in your bags: "+string.Join(", ",remaining)+".");
+        if(remaining.Length>0)history("Cross-retainer sales left gear in your bags: "+string.Join(", ",remaining)+".");
+        if(held>0||remaining.Length>0)
+            notify($"Cross-retainer sales held {held} item(s). Gear still in your bags from this pass: {remaining.Length}. See the log for details.");
     }
 }

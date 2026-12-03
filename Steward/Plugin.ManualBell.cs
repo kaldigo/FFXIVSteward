@@ -62,7 +62,7 @@ public sealed partial class Plugin
         RefreshProtection();
         try
         {
-            return market.PlanCrossSales(marketCounts,retainer=>inventoryMemory.ObservedBags(character,retainer)?
+            return market.PlanCrossSales(marketCounts,retainer=>inventoryMemory.ObservedMarketStock(character,retainer)
                 .Where(s=>!crossPreviewListings.Contains((retainer,s))).ToArray(),preview||config.LogOnly);
         }
         finally{crossPreviewListings.Clear();}

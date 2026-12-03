@@ -1,3 +1,7 @@
+## Cross-retainer listing skips
+
+Remember native market restrictions on retainer bag items, including spiritbond and glamour, so those items stay out of later cross-retainer plans. Record each live hold in the log and show one summary for the pass. Uncertain submissions still stop for review.
+
 ## Legacy normal raid and trial tokens
 
 An opt-in non-equipment disposal category covers verified normal-duty exchange tokens from previous expansions when their source duties currently allow unrestricted parties. Current, Savage, Extreme, Alliance, and unverified tokens stay outside this category. The existing AutoRetainer storage plans still handle ordinary currency storage.

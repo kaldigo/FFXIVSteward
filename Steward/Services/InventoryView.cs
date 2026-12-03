@@ -316,9 +316,9 @@ public sealed unsafe class InventoryView
         Evidence.ReserveStocks.AddRange(Items);
         if(rm!=null&&rm->IsReady&&Retainers.Contains(rm->LastSelectedRetainerId)&&RetainerTypes().All(t=>Loaded((uint)t)))
             {
-                List<Stock> stocks=[];foreach(var type in RetainerTypes())Read(type,stocks);
+                List<Stock> stocks=[],marketBlocked=[];foreach(var type in RetainerTypes())Read(type,stocks,marketBlocked);
                 Evidence.ReserveStocks.AddRange(stocks);
-                memory.ObserveRetainer(character,rm->LastSelectedRetainerId,stocks);
+                memory.ObserveRetainer(character,rm->LastSelectedRetainerId,stocks,marketBlocked:marketBlocked);
             }
         memory.ObserveCollection(character,Evidence);memory.Flush();
     }
@@ -359,14 +359,16 @@ public sealed unsafe class InventoryView
     }
     public static InventoryType[] RetainerTypes() => retainerInventoryTypes;
     private static readonly InventoryType[] retainerInventoryTypes = [InventoryType.RetainerPage1,InventoryType.RetainerPage2,InventoryType.RetainerPage3,InventoryType.RetainerPage4,InventoryType.RetainerPage5,InventoryType.RetainerPage6,InventoryType.RetainerPage7];
-    public static void Read(InventoryType type,List<Stock> target)
+    public static void Read(InventoryType type,List<Stock> target,List<Stock>? marketBlocked=null)
     {
         var im=InventoryManager.Instance();if(im==null)return;var inv=im->GetInventoryContainer(type);
         if(inv==null || !inv->IsLoaded)return;
         for(var i=0;i<inv->Size;i++)
         {
             var item=inv->GetInventorySlot(i);if(item==null||item->ItemId==0||item->Quantity<=0)continue;
-            target.Add(new(item->ItemId%1000000,item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality),(uint)item->Quantity,(uint)type,(ushort)i));
+            var stock=new Stock(item->ItemId%1000000,item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality),(uint)item->Quantity,(uint)type,(ushort)i);
+            target.Add(stock);
+            if(marketBlocked!=null&&MarketRestriction(item)!=null)marketBlocked.Add(stock);
         }
     }
     public static Stock? ReadSlot(uint container,ushort slot)
@@ -386,15 +388,21 @@ public sealed unsafe class InventoryView
         foreach(var type in types)Read(type,carried);
         return carried.Any(s=>s.ItemId==id%1000000);
     }
-    public static bool CanListStock(Stock stock)
+    public static bool CanListStock(Stock stock)=>ListingSourceBlock(stock)==null;
+    public static string? ListingSourceBlock(Stock stock)
     {
-        if(ReadSlot(stock.Container,stock.Slot)!=stock)return false;
-        var manager=InventoryManager.Instance();if(manager==null)return false;
+        var manager=InventoryManager.Instance();if(manager==null)return "Inventory is unavailable";
         var inventory=manager->GetInventoryContainer((InventoryType)stock.Container);
-        if(inventory==null||!inventory->IsLoaded||stock.Slot>=inventory->Size)return false;
+        if(inventory==null||!inventory->IsLoaded||stock.Slot>=inventory->Size)return "Source slot is not loaded";
         var item=inventory->GetInventorySlot(stock.Slot);
-        return item!=null&&item->SpiritbondOrCollectability==0&&item->GlamourId==0&&!item->Flags.HasFlag(InventoryItem.ItemFlags.Collectable);
+        if(item==null||item->ItemId%1000000!=stock.ItemId||item->Quantity!=stock.Quantity||
+            item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality)!=stock.Hq)return "Source slot changed since planning";
+        return MarketRestriction(item);
     }
+    private static string? MarketRestriction(InventoryItem* item)=>
+        item->Flags.HasFlag(InventoryItem.ItemFlags.Collectable)?"Collectable gear cannot be listed":
+        item->SpiritbondOrCollectability!=0?"Spiritbonded gear cannot be listed":
+        item->GlamourId!=0?"Gear with an applied glamour cannot be listed":null;
     public static int FreeBagSlots()
     {
         var manager=InventoryManager.Instance();if(manager==null)return 0;

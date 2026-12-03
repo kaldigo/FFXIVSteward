@@ -21,11 +21,15 @@ static class PersistentObservationChecks
         try
         {
             using(var memory=new InventoryMemory(path))
-            {memory.ObserveCollection(100,evidence);memory.ObserveRetainer(100,101,[stock]);memory.Flush();}
+            {memory.ObserveCollection(100,evidence);memory.ObserveRetainer(100,101,[stock],marketBlocked:[stock]);memory.Flush();}
             using(var memory=new InventoryMemory(path))
             {
                 evidence.InvalidateLive();evidence.ReferencesReady=evidence.GearsetsReady=true;memory.Apply(100,evidence);
                 check(memory.Stocks(100).Single().Stock==stock,"Retainer inventories survive restart without expiry");
+                check(!memory.ObservedMarketStock(100,101).Any()&&memory.ObservedBags(100,101)?.Single()==stock,
+                    "Spiritbond or glamour blocks cached market planning without hiding retained gear after restart");
+                memory.ObserveRetainer(100,101,[stock],marketBlocked:[]);
+                check(memory.ObservedMarketStock(100,101).Single()==stock,"A fresh listable observation clears the market block for the same slot");
                 check(evidence.CachedDresser.Contains(42)&&!evidence.DresserKnown&&!evidence.ArmoireKnown,"Restored collection cache never asserts live readiness");
                 check(Rules.Judge(item,stock,rules,evidence,83,now).Outcome==Outcome.Keep,"Cached dresser copy cannot release protected surplus for disposal");
                 check(!StoragePolicy.CollectionConfirmed(item,evidence),"Cache cannot release pending collection hold");

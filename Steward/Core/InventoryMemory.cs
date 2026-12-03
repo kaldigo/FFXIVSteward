@@ -19,6 +19,7 @@ public sealed class InventoryMemory : IDisposable
         public HashSet<uint> Armoire { get; set; }=[];
         public HashSet<ulong> NativeBags { get; set; }=[];
         public Dictionary<ulong,List<Stock>> Retainers { get; set; }=[];
+        public Dictionary<ulong,List<Stock>> MarketBlocked { get; set; }=[];
     }
     private readonly string? path;
     private Dictionary<ulong,CharacterInventory> characters=[];
@@ -77,7 +78,7 @@ public sealed class InventoryMemory : IDisposable
         e.CachedDresser=[];e.CachedArmoire=[];e.CachedDresserKnown=e.CachedArmoireKnown=false;
         if(characters.TryGetValue(id,out var c)){e.CachedDresser=[..c.Dresser];e.CachedArmoire=[..c.Armoire];e.CachedDresserKnown=c.DresserObserved;e.CachedArmoireKnown=c.ArmoireObserved;}
     }
-    public void ObserveRetainer(ulong character,ulong owner,IEnumerable<Stock> items,bool onlyIfMissing=false)
+    public void ObserveRetainer(ulong character,ulong owner,IEnumerable<Stock> items,bool onlyIfMissing=false,IEnumerable<Stock>? marketBlocked=null)
     {
         if(character==0||owner==0)return;var c=For(character);
         if(onlyIfMissing&&c.Retainers.ContainsKey(owner))return;
@@ -86,10 +87,24 @@ public sealed class InventoryMemory : IDisposable
             throw new InvalidDataException("Incomplete or invalid retainer observation");
         if(!onlyIfMissing&&c.NativeBags.Add(owner))dirty=true;
         if(!c.Retainers.TryGetValue(owner,out var old)||!old.SequenceEqual(stocks)){c.Retainers[owner]=stocks;dirty=true;}
+        if(marketBlocked!=null&&!onlyIfMissing)
+        {
+            var blocked=marketBlocked.Intersect(stocks).OrderBy(s=>s.Container).ThenBy(s=>s.Slot).ToList();
+            c.MarketBlocked??=[];
+            if(blocked.Count==0)dirty|=c.MarketBlocked.Remove(owner);
+            else if(!c.MarketBlocked.TryGetValue(owner,out var previous)||!previous.SequenceEqual(blocked))
+            {c.MarketBlocked[owner]=blocked;dirty=true;}
+        }
     }
     public IReadOnlyList<Stock>? ObservedBags(ulong character,ulong retainer)=>
         characters.TryGetValue(character,out var c)&&c.Retainers.TryGetValue(retainer,out var rows)&&
         (c.NativeBags.Contains(retainer)||rows.Count>0&&rows.All(s=>s.Container is >=10000 and <=10006))?rows:null;
+    public IEnumerable<Stock> ObservedMarketStock(ulong character,ulong retainer)
+    {
+        var bags=ObservedBags(character,retainer)??[];
+        var blocked=characters.GetValueOrDefault(character)?.MarketBlocked?.GetValueOrDefault(retainer);
+        return blocked==null?bags:bags.Except(blocked);
+    }
     public bool HasRetainer(ulong character,ulong owner)=>characters.TryGetValue(character,out var c)&&c.Retainers.ContainsKey(owner);
     public IEnumerable<ulong> Owners(ulong id)=>characters.TryGetValue(id,out var c)?c.Retainers.Keys:[];
     public IEnumerable<(ulong Owner,Stock Stock)> Stocks(ulong id)=>characters.TryGetValue(id,out var c)?

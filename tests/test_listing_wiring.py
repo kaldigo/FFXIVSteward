@@ -21,6 +21,10 @@ class ListingWiring(unittest.TestCase):
         self.assertIn('sale.Carried=arrivals[0]',route)
         self.assertIn('selected!=seller',route)
         self.assertLess(live.index('crossSaleGuard?.Invoke()'),live.index('confirmAttempted=true;'))
+        self.assertIn('inventoryMemory.ObservedMarketStock(character,retainer)',bell)
+        self.assertIn('if(InventoryView.ListingSourceBlock(sale.Stored) is {} block)return HoldCrossSale(sale,block);',route)
+        self.assertIn('return attempted?StepResult.Failed:HoldCrossSale',route)
+        self.assertEqual(route.count('notify('),1)
 
     def test_sale_value_dispatch_requires_readback_not_callback_return(self):
         ui=(ROOT/'Steward/Services/NativeUi.cs').read_text(encoding='utf-8')
