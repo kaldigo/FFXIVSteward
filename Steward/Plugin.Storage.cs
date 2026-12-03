@@ -124,8 +124,15 @@ public sealed partial class Plugin
         if(operation=="Disposal")
         {
             if(!CleanupRetainerAllowed(character,retainer))return false;
-            return bags==null||bags.Any(stock=>Judge(stock).Outcome==Outcome.Dispose&&
-                pi.GetIpcSubscriber<uint,uint,bool>("AutoRetainer.InventoryPolicy.DisposalSelected").InvokeFunc(stock.ItemId,stock.Quantity));
+            return bags==null||bags.Any(stock=>
+            {
+                var decision=Judge(stock);
+                // Older retainer snapshots cannot tell whether an otherwise sellable copy is bound.
+                var inspectBinding=stock.Spiritbound==null&&view.Facts(stock.ItemId) is {Equipment:true,Marketable:true}&&
+                    decision.Outcome is Outcome.Market or Outcome.Wait;
+                return (decision.Outcome==Outcome.Dispose||inspectBinding)&&
+                    pi.GetIpcSubscriber<uint,uint,bool>("AutoRetainer.InventoryPolicy.DisposalSelected").InvokeFunc(stock.ItemId,stock.Quantity);
+            });
         }
         if(operation=="Overflow")
         {

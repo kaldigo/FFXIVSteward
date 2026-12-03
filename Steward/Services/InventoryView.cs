@@ -366,13 +366,26 @@ public sealed unsafe class InventoryView
         for(var i=0;i<inv->Size;i++)
         {
             var item=inv->GetInventorySlot(i);if(item==null||item->ItemId==0||item->Quantity<=0)continue;
-            var stock=new Stock(item->ItemId%1000000,item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality),(uint)item->Quantity,(uint)type,(ushort)i);
+            var stock=ReadStock(item,type,(ushort)i);
             target.Add(stock);
             if(marketBlocked!=null&&MarketRestriction(item)!=null)marketBlocked.Add(stock);
         }
     }
+    private static Stock ReadStock(InventoryItem* item,InventoryType type,ushort slot)=>
+        new(item->ItemId%1000000,item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality),(uint)item->Quantity,(uint)type,slot)
+        {
+            Spiritbound=type!=InventoryType.RetainerMarket&&item->SpiritbondOrCollectability!=0&&
+                !item->Flags.HasFlag(InventoryItem.ItemFlags.Collectable)
+        };
     public static Stock? ReadSlot(uint container,ushort slot)
-    {List<Stock> items=[];Read((InventoryType)container,items);return items.FirstOrDefault(i=>i.Slot==slot);}
+    {
+        var im=InventoryManager.Instance();if(im==null)return null;
+        var type=(InventoryType)container;
+        var bag=im->GetInventoryContainer(type);
+        if(bag==null||!bag->IsLoaded||slot>=bag->Size)return null;
+        var item=bag->GetInventorySlot(slot);
+        return item==null||item->ItemId==0||item->Quantity<=0?null:ReadStock(item,type,slot);
+    }
     public static bool Loaded(uint type)
     {
         var manager=InventoryManager.Instance();if(manager==null)return false;

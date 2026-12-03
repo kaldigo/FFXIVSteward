@@ -3,6 +3,31 @@ using Steward.Core;
 var total=0;
 void Check(bool condition,string name) { total++; if(!condition) throw new Exception(name); }
 {
+    var gear=new ItemFacts(501,"Craftable gear",true,1,90,true,false,SourceKind.Ordinary,34,NpcPrice:100);
+    var unbound=new Stock(501,false,1,10000,0){Spiritbound=false};
+    var bound=unbound with{Slot=1,Spiritbound=true};
+    var unknown=unbound with{Slot=2,Spiritbound=null};
+    var observed=DateTimeOffset.UtcNow;
+    var evidence=new Evidence{ReferencesReady=true,GearsetsReady=true,ArmoireKnown=true,DresserKnown=true,
+        Prices=new(){[(501,false)]=new(501,false,83,10000,observed,"Market")}};
+    var rules=new RuleSettings{Sales=[new(){MinimumUnit=500,MinimumTotal=500}]};
+    Decision Decide(Stock stock)=>Rules.Judge(gear,stock,rules,evidence,83,observed);
+    Check(Decide(unbound).Outcome==Outcome.Market&&Decide(unknown).Outcome==Outcome.Market,"Unbound and old unverified copies retain ordinary market treatment");
+    Check(Decide(bound) is {Outcome:Outcome.Dispose,SaleRejected:true} decision&&decision.Reason.Contains("spiritbound"),
+        "Confirmed bound copy bypasses market protection and explains eligibility for normal disposal");
+    evidence.Prices.Clear();
+    Check(Decide(bound).Outcome==Outcome.Dispose&&Decide(unknown).Outcome==Outcome.Wait,"Only verified binding permits disposal without a price");
+    evidence.Gearsets.Add(gear.Id);
+    Check(Decide(bound).Outcome==Outcome.Keep,"Binding cannot release a gearset item");
+    evidence.Gearsets.Clear();
+    evidence.References.Add(gear.Id);
+    Check(Decide(bound).Outcome==Outcome.CollectDresser,"A protected bound last copy still needs collection");
+    evidence.Dresser.Add(gear.Id);
+    Check(Decide(bound).Outcome==Outcome.Dispose,"A protected bound spare with a verified dresser copy can go through normal disposal");
+    evidence.InvalidateLive();
+    Check(Decide(bound).Outcome!=Outcome.Dispose,"Binding cannot replace live protection evidence");
+}
+{
     var tokens=DutyCurrency.Load();
     Check(tokens[19122].SequenceEqual(new uint[]{255})&&tokens.ContainsKey(43547),"Legacy crystalloid and current Arcadion blade have reviewed source rows");
     Check(!tokens.ContainsKey(19118)&&!tokens.ContainsKey(19109)&&!tokens.ContainsKey(22599),"Savage books, Extreme totems and mixed normal/Extreme scales are outside the catalog");

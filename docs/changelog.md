@@ -1,3 +1,7 @@
+## Dispose of eligible spiritbound copies
+
+Sale protection now checks binding on the individual copy. Confirmed spiritbound gear uses the normal collection and disposal rules without a Market Board price hold. Older retainer snapshots prompt a live inventory check when binding is unknown.
+
 ## Cross-retainer listing skips
 
 Remember native market restrictions on retainer bag items, including spiritbond and glamour, so those items stay out of later cross-retainer plans. Record each live hold in the log and show one summary for the pass. Uncertain submissions still stop for review.

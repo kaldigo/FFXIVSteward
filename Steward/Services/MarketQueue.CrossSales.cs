@@ -11,7 +11,7 @@ public sealed unsafe partial class MarketQueue
         public string? HoldReason {get;set;}
     }
     private readonly List<CrossSale> crossSales=[];
-    private CrossSale? crossRetrieval;
+    private (CrossSale Sale,Stock Source)? crossRetrieval;
     private ulong crossCharacter;
     private uint crossWorld;
     private long crossDeadline;
@@ -85,8 +85,8 @@ public sealed unsafe partial class MarketQueue
         crossSales.Any(p=>source?p.Source==retainer&&p.Carried==null:p.Seller==retainer&&p.Carried!=null);
 
     public bool IsCrossSaleRetrieval=>crossRetrieval!=null;
-    public bool CanRetrieveCrossSale(Stock stock,ulong retainer)=>crossRetrieval is {} sale&&CrossSaleActive&&
-        sale.Source==retainer&&sale.Stored==stock&&CrossSaleEligible(stock,retainer,sale.Seller)&&InventoryView.CanListStock(stock);
+    public bool CanRetrieveCrossSale(Stock stock,ulong retainer)=>crossRetrieval is {} withdrawal&&CrossSaleActive&&
+        withdrawal.Sale.Source==retainer&&withdrawal.Source==stock&&CrossSaleEligible(stock,retainer,withdrawal.Sale.Seller)&&InventoryView.CanListStock(stock);
 
     private StepResult HoldCrossSale(CrossSale sale,string reason)
     {
@@ -102,6 +102,7 @@ public sealed unsafe partial class MarketQueue
         foreach(var sale in crossSales.Where(s=>s.Source==source))
         {
             var attempted=false;
+            Stock? submittedSource=null;
             Queue.Add(new("Withdraw gear for cross-retainer sale "+sale.Stored.ItemId,()=>
             {
                 var manager=RetainerManager.Instance();
@@ -114,11 +115,14 @@ public sealed unsafe partial class MarketQueue
                 {
                     refreshProtection();
                     if(InventoryView.ListingSourceBlock(sale.Stored) is {} block)return HoldCrossSale(sale,block);
-                    if(!CrossSaleActive||!CrossSaleEligible(sale.Stored,source,sale.Seller))return HoldCrossSale(sale,"Live sale or protection rules no longer permit the transfer");
+                    var current=InventoryView.ReadSlot(sale.Stored.Container,sale.Stored.Slot);
+                    if(current==null||current!=sale.Stored with{Spiritbound=current.Spiritbound})return HoldCrossSale(sale,"Source slot changed since planning");
+                    if(!CrossSaleActive||!CrossSaleEligible(current,source,sale.Seller))return HoldCrossSale(sale,"Live sale or protection rules no longer permit the transfer");
                     if(InventoryView.FreeBagSlots()<2)return HoldCrossSale(sale,"Player bags need two free slots for withdrawal");
                     if(view.Items.Any(s=>s.ItemId==sale.Stored.ItemId))return HoldCrossSale(sale,"A matching item is already in your inventory");
                     var payload=System.Text.Json.JsonSerializer.Serialize(new{sale.Stored.Container,sale.Stored.Slot,sale.Stored.ItemId,sale.Stored.Quantity,sale.Stored.Hq,Retainer=source});
-                    crossRetrieval=sale;
+                    crossRetrieval=(sale,current);
+                    submittedSource=current;
                     attempted=true;
                     try
                     {
@@ -128,8 +132,9 @@ public sealed unsafe partial class MarketQueue
                     finally{crossRetrieval=null;}
                     return StepResult.Waiting;
                 }
-                if(InventoryView.ReadSlot(sale.Stored.Container,sale.Stored.Slot)==sale.Stored)return StepResult.Waiting;
-                if(!StockTransition.Removed(sale.Stored,InventoryView.ReadSlot(sale.Stored.Container,sale.Stored.Slot),1,true))return StepResult.Failed;
+                var after=InventoryView.ReadSlot(sale.Stored.Container,sale.Stored.Slot);
+                if(after==submittedSource)return StepResult.Waiting;
+                if(submittedSource==null||!StockTransition.Removed(submittedSource,after,1,true))return StepResult.Failed;
                 List<Stock> bags=[];
                 foreach(var type in new[]{InventoryType.Inventory1,InventoryType.Inventory2,InventoryType.Inventory3,InventoryType.Inventory4})
                     InventoryView.Read(type,bags);

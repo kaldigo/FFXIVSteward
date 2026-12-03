@@ -18,7 +18,11 @@ public sealed record ItemFacts(uint Id, string Name, bool Equipment, byte Rarity
         _ => Category
     };
 }
-public sealed record Stock(uint ItemId, bool Hq, uint Quantity, uint Container, ushort Slot);
+public sealed record Stock(uint ItemId, bool Hq, uint Quantity, uint Container, ushort Slot)
+{
+    // Missing on old caches and synthetic review stocks. Only an observed true bypasses market valuation.
+    public bool? Spiritbound { get; init; }
+}
 public sealed record Quote(uint ItemId, bool Hq, uint World, uint UnitPrice, DateTimeOffset Observed,
     string Source, bool Own = false);
 public sealed record Decision(Outcome Outcome, string Reason, SaleRule? Rule = null, uint? UnitPrice = null, bool SaleRejected = false, uint? MaximumRemovable = null);
@@ -170,11 +174,12 @@ public static class Rules
         }
         if(nonEquipmentHold!=null)return new(Outcome.Keep,nonEquipmentHold);
         string SaleReason(string reason)=>retainedBy==null ? reason : $"{reason}; verified separate copy on {retainedBy}";
-        var rule = settings.Sales.FirstOrDefault(r => r.Matches(item, stock, retainer));
-        var saleRejected=false;
+        var spiritbound=item.Equipment&&stock.Spiritbound==true;
+        var rule = spiritbound?null:settings.Sales.FirstOrDefault(r => r.Matches(item, stock, retainer));
+        var saleRejected=spiritbound;
         var noRecentSales=false;
         string? adjustedPrice=null;
-        if(item.Marketable)
+        if(item.Marketable&&!spiritbound)
         {
             if(world==0)return new(Outcome.Wait,"Current world is unavailable; market valuation is blocked");
             noRecentSales=SaleStatistics.NoRecentSales(evidence,item.Id,stock.Hq,settings.Quality,world,now,settings.SummaryRefreshHours)!=null;
@@ -220,7 +225,8 @@ public static class Rules
         if(!item.Equipment && !settings.AllowsNonEquipmentDisposal(item))
             return new(Outcome.Keep, "Non-equipment disposal requires explicit item permission",rule,SaleRejected:saleRejected);
         if(removable<stock.Quantity)return new(Outcome.Keep,"Stack contains a quantity reserve; whole-stack disposal blocked",rule);
-        string DisposalReason(string reason)=>noRecentSales ? "No sales recorded in the configured market history window; "+reason :
+        string DisposalReason(string reason)=>spiritbound?"This copy is spiritbound and cannot be sold on the Market Board; "+reason:
+            noRecentSales ? "No sales recorded in the configured market history window; "+reason :
             adjustedPrice==null?reason:adjustedPrice+"; "+reason;
         if(retainedBy!=null)return new(Outcome.Dispose,DisposalReason($"Verified separate copy on {retainedBy}; surplus may use AutoRetainer disposal rules"),rule,SaleRejected:saleRejected);
         return new(Outcome.Dispose, DisposalReason(item.DutyCurrency==DutyCurrencyKind.Legacy?
