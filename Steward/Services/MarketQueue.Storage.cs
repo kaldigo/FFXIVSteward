@@ -13,22 +13,44 @@ public sealed unsafe partial class MarketQueue
         ui.Close("MiragePrismPrismBoxCrystallize");ui.Close("MiragePrismPrismBox");return !DresserOpen;
     }
     public sealed record CleanupCandidate(uint ItemId,string Name,string Action,string Reason,int Quantity=1);
+    public Func<bool>? CanFollowDresserWithEntrust { get; set; }
+    private bool CanRestoreDresserCopy(ItemFacts facts,Decision decision,IReadOnlyDictionary<ulong,int> reservedSlots,
+        bool preview,out ulong entrustTarget)
+    {
+        entrustTarget=0;
+        if(!config.EffectiveFeatures.CanRestore(decision.Outcome))return false;
+        if(StoragePolicy.Restore(decision.Outcome,true,facts.ArmoireEligible&&!view.Evidence.Armoire.Contains(facts.Id)))return true;
+        if(!StoragePolicy.RestoreForEntrust(decision,facts,decision.PriceEvidenceMissing&&(config.WorkflowMask&4)!=0)||
+            !preview&&CanFollowDresserWithEntrust?.Invoke()!=true)return false;
+        entrustTarget=view.RestoredGearStorageTarget(facts.Id,reservedSlots);
+        return entrustTarget!=0;
+    }
+
     public IReadOnlyList<CleanupCandidate> DresserCleanupCandidates()
     {
         var result=new List<CleanupCandidate>();
         var mm=MirageManager.Instance();
         if(mm==null||!mm->PrismBoxLoaded||!view.Evidence.DresserKnown||!view.Evidence.ArmoireKnown)return result;
+        Dictionary<ulong,int> reservedSlots=[];
         foreach(var id in view.Evidence.Dresser.Order().ToArray())
         {
-            var facts=view.Facts(id);var count=0;Decision? candidate=null;
+            var facts=view.Facts(id);
+            if(facts==null||view.IsUnique(id)&&InventoryView.CarriesItem(id)!=false)continue;
+            var count=0;Decision? candidate=null;var useEntrust=false;
             for(var remaining=view.DresserCopies(id);remaining>0;remaining--)
             {
                 var decision=StoragePolicy.WithoutDresserCopy(view.Evidence,id,remaining,
                     ()=>previewJudge(new(id,false,1,uint.MaxValue,0)));
-                if(!config.EffectiveFeatures.CanRestore(decision.Outcome)||!StoragePolicy.Restore(decision.Outcome,true,facts?.ArmoireEligible==true&&!view.Evidence.Armoire.Contains(id)))break;
+                if(!CanRestoreDresserCopy(facts,decision,reservedSlots,true,out var retainer))break;
+                if(retainer!=0)
+                {
+                    reservedSlots[retainer]=reservedSlots.GetValueOrDefault(retainer)+1;
+                    useEntrust=true;
+                }
                 count++;candidate=decision;
             }
-            if(candidate!=null)result.Add(new(id,facts?.Name??id.ToString(),candidate.Outcome==Outcome.CollectArmoire?"Restore for armoire migration":"Restore for normal inventory rules",candidate.Reason,count));
+            if(candidate!=null)result.Add(new(id,facts.Name,useEntrust?"Restore for AutoRetainer storage":
+                candidate.Outcome==Outcome.CollectArmoire?"Restore for armoire migration":"Restore for normal inventory rules",candidate.Reason,count));
         }
         return result;
     }

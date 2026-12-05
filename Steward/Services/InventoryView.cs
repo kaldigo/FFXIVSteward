@@ -219,6 +219,24 @@ public sealed unsafe class InventoryView
         return row==null||state==null?null:state->IsItemActionUnlocked(row);
     }
     public Func<Stock,ulong,bool>? StoragePlanAllows { get; set; }
+    public Func<uint,ulong,long,bool>? RestoredGearEntrustAllows { get; set; }
+    public ulong RestoredGearStorageTarget(uint item,IReadOnlyDictionary<ulong,int> reservedSlots)
+    {
+        var source=new Stock(item,false,1,0,0);
+        foreach(var retainer in Retainers)
+        {
+            // Use a complete bell observation to plan a free slot. The real entrust validates capacity again.
+            var bags=memory.ObservedBags(Character,retainer);
+            if(bags==null||bags.Count+reservedSlots.GetValueOrDefault(retainer)>=175||StorageBlock(source,retainer,nativeEntrust:true)!=null)continue;
+            try
+            {
+                if(RestoredGearEntrustAllows?.Invoke(item,retainer,bags.Where(s=>s.ItemId==item).Sum(s=>(long)s.Quantity))==true)
+                    return retainer;
+            }
+            catch { return 0; }
+        }
+        return 0;
+    }
     public string? StorageBlock(Stock source,ulong retainer,bool nativeEntrust=false)
     {
         var id=source.ItemId;

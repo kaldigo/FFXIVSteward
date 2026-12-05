@@ -67,6 +67,8 @@ public static class StoragePolicy
         outcome==Outcome.CollectDresser && Available(free,reserve)>alreadyWaiting+withdrawn;
     public static bool Restore(Outcome withoutCopy,bool cleanupEnabled,bool armoireMissing) =>
         cleanupEnabled && (withoutCopy is Outcome.Dispose or Outcome.Market || armoireMissing && withoutCopy==Outcome.CollectArmoire);
+    public static bool RestoreForEntrust(Decision withoutCopy,ItemFacts item,bool entrustAvailable) =>
+        entrustAvailable&&item.Equipment&&withoutCopy.Outcome==Outcome.Wait&&withoutCopy.PriceEvidenceMissing;
     public static bool TransferConfirmed(long beforeSource,long afterSource,long beforeDestination,long afterDestination,uint quantity) =>
         quantity>0 && beforeSource>=quantity && afterSource==beforeSource-quantity &&
         beforeDestination>=0 && afterDestination==beforeDestination+quantity;

@@ -167,6 +167,31 @@ static class StorageChecks
         foreach(var outcome in new[]{Outcome.Keep,Outcome.Wait,Outcome.Ignore,Outcome.CollectDresser})
             check(!StoragePolicy.Restore(outcome,true,true),"Cleanup respects all protections: "+outcome);
         check(StoragePolicy.Restore(Outcome.Dispose,true,false),"Cleanup restores unneeded gear");
+        var marketGear=new ItemFacts(49264,"Courtly Lover's Gunblade",true,1,100,true,false,SourceKind.Ordinary,99);
+        var dresserStock=new Stock(marketGear.Id,false,1,uint.MaxValue,0);
+        var storageRules=new RuleSettings();
+        var known=new Evidence{ReferencesReady=true,GearsetsReady=true,DresserKnown=true,ArmoireKnown=true,
+            StatisticsRequired=true,Dresser=[marketGear.Id],DresserFreeSlots=50};
+        Decision JudgeDresser()=>StoragePolicy.WithoutDresserCopy(known,marketGear.Id,1,
+            ()=>Rules.Judge(marketGear,dresserStock,storageRules,known,83,now));
+        check(StoragePolicy.RestoreForEntrust(JudgeDresser(),marketGear,true),"Missing market value can restore gear into a verified native entrust pass");
+        check(!StoragePolicy.RestoreForEntrust(JudgeDresser(),marketGear,false),"Missing market value cannot restore without an entrust pass");
+        check(!ActionPolicy.Allows("Discard",JudgeDresser().Outcome,true,true,false),"Recovery storage does not authorize disposal");
+        storageRules.Sales.Add(new(){MinimumDailySales=1d/14});
+        var observed=now.AddHours(-3);
+        known.SaleStatistics[(marketGear.Id,false)]=new(83,marketGear.Id,false,100000,1,observed,observed,null,true);
+        check(StoragePolicy.RestoreForEntrust(JudgeDresser(),marketGear,true),"Expired sales velocity permits entrust without a sale or disposal approval");
+        known.SaleStatistics.Clear();
+        foreach(var protections in new Action[]{
+            ()=>{known.References=[marketGear.Id];storageRules.Glamour.Aetherloom=true;},
+            ()=>known.PendingCollection.Add(marketGear.Id),
+            ()=>known.Gearsets.Add(marketGear.Id),
+            ()=>known.ReferencesReady=false})
+        {
+            protections();
+            check(!StoragePolicy.RestoreForEntrust(JudgeDresser(),marketGear,true),"Protection or unavailable references keep gear in the dresser");
+            known.References.Clear();known.PendingCollection.Clear();known.Gearsets.Clear();known.ReferencesReady=true;
+        }
         check(StoragePolicy.TransferConfirmed(2,1,0,1,1),"Transfer requires both source loss and destination gain");
         check(!StoragePolicy.TransferConfirmed(2,1,0,0,1),"Source removal alone is not storage confirmation");
         check(!StoragePolicy.TransferConfirmed(2,2,0,1,1),"Destination gain alone is not storage confirmation");

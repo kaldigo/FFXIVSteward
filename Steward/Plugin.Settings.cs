@@ -307,7 +307,7 @@ public sealed partial class Plugin
         ImGui.TextWrapped("Armoire first, then glamour dresser. If the dresser has no usable space, protected items go to retainers and remain protected. Steward alerts you when collection cannot finish.");
         DrawStorageSettings();
         ImGui.BeginDisabled(!config.ExecutionEnabled||!config.CleanDresser||executionFault);
-        if(ImGui.Button("Clean open dresser now"))market.CleanupDresser();
+        if(ImGui.Button("Clean open dresser now"))CleanOpenDresserNow();
         ImGui.EndDisabled();
         Section("Inventory memory");
         ImGui.TextWrapped("Retainer, dresser and armoire observations are saved per character without a time limit. Opening storage refreshes its contents. Cached collection copies never authorize disposal or removal of a protected last copy.");

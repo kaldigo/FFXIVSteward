@@ -97,6 +97,8 @@ public sealed partial class Plugin : IDalamudPlugin
             ()=>pi.InstalledPlugins.Select(p=>p.InternalName));
         view.StoragePlanAllows=(source,retainer)=>pi.GetIpcSubscriber<ulong,string,bool>("AutoRetainer.InventoryPolicy.StoragePlanAllows").InvokeFunc(view.Character,
             JsonSerializer.Serialize(new{source.Container,source.Slot,source.ItemId,source.Quantity,source.Hq,Retainer=retainer}));
+        var restoredGearPlan=pi.GetIpcSubscriber<ulong,ulong,uint,long,bool>("AutoRetainer.InventoryPolicy.RestoredGearEntrustPlanAllows");
+        view.RestoredGearEntrustAllows=(item,retainer,stored)=>restoredGearPlan.HasFunction&&restoredGearPlan.InvokeFunc(view.Character,retainer,item,stored);
         tracked=new(pi);
         dungeonSources=new(pi,data,config,Save);
         historyPath=Path.Combine(pi.GetPluginConfigDirectory(),"history.jsonl");
@@ -108,6 +110,7 @@ public sealed partial class Plugin : IDalamudPlugin
             ownsPostprocess||collectionPass||overflowPass||postCleanupEntrustPass||
             storageRun.Allows(player.ContentId,config.ExecutionEnabled)||market.Queue.Running);
         market.DresserRestored+=OnWorkflowDresserRestored;
+        market.CanFollowDresserWithEntrust=()=>storageRun.Allows(view.Character,config.ExecutionEnabled)&&!AutoDutyCoordination.OwnsTravel(pi);
         market.CollectionWithdrawalConfirmed+=()=>{storageRun.ConfirmWithdrawal();storageRefreshRequested=true;};
         market.DresserDepositConfirmed+=()=>{storageRun.ConfirmDeposit();storageRefreshRequested=true;};
         collectionUi=new NativeUi(gui);

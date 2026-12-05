@@ -1,3 +1,7 @@
+## Dresser cleanup storage fallback
+
+Gear with missing or stale sale data can leave the dresser when an AutoRetainer storage plan and observed retainer space are available. The existing entrust pass moves restored gear; protected last copies and disposal holds still apply.
+
 ## Glamour keep-list filters
 
 Limit Aetherloom protection to starred designs and optionally exclude Market Board gear or normal dungeon and normal raid drops from Eorzea Collection protection.

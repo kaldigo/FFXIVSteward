@@ -14,6 +14,14 @@ public sealed partial class Plugin
     private long nextDresserAttempt;
     private bool postCleanupEntrustPass;
     private long nextPostCleanupEntrust;
+    private void CleanOpenDresserNow()
+    {
+        if(!market.DresserOpen||!config.ExecutionEnabled||!config.EffectiveCleanDresser||executionFault||
+            attached==0||attached!=player.ContentId||AutoDutyCoordination.OwnsTravel(pi))return;
+        BeginStorageRun(true);
+        storageRun.CleanupOnly=true;
+        market.CleanupDresser();
+    }
     private void TryPostCleanupEntrust()
     {
         if(!storageRun.EntrustPending||postCleanupEntrustPass||!storageRun.Allows(player.ContentId,config.ExecutionEnabled)||

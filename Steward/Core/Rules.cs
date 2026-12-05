@@ -25,7 +25,7 @@ public sealed record Stock(uint ItemId, bool Hq, uint Quantity, uint Container, 
 }
 public sealed record Quote(uint ItemId, bool Hq, uint World, uint UnitPrice, DateTimeOffset Observed,
     string Source, bool Own = false);
-public sealed record Decision(Outcome Outcome, string Reason, SaleRule? Rule = null, uint? UnitPrice = null, bool SaleRejected = false, uint? MaximumRemovable = null);
+public sealed record Decision(Outcome Outcome, string Reason, SaleRule? Rule = null, uint? UnitPrice = null, bool SaleRejected = false, uint? MaximumRemovable = null, bool PriceEvidenceMissing = false);
 public sealed class SaleRule
 {
     public const uint OrchestrionRoll = 94;
@@ -188,13 +188,13 @@ public static class Rules
             else if(evidence.StatisticsRequired||rule?.MinimumDailySales!=null)
             {
                 var value=SaleStatistics.Select(evidence,item.Id,stock.Hq,settings.Quality,world,now);
-                if(value==null)return new(Outcome.Wait,"Average sale value unavailable; sale and disposal held",rule);
+                if(value==null)return new(Outcome.Wait,"Average sale value unavailable; sale and disposal held",rule,PriceEvidenceMissing:true);
                 var current=value.RecentSales&&value.ValueObserved.HasValue&&now-value.ValueObserved.Value<=TimeSpan.FromHours(Math.Clamp(settings.SummaryRefreshHours,1,168));
                 if(rule!=null)
                 {
-                    if(!current&&!rule.AllowOlderSaleValue)return new(Outcome.Wait,"Rule requires recent sale evidence",rule);
+                    if(!current&&!rule.AllowOlderSaleValue)return new(Outcome.Wait,"Rule requires recent sale evidence",rule,PriceEvidenceMissing:true);
                     if(rule.MinimumDailySales is double minimum && (value.DailySales==null||!current))
-                        return new(Outcome.Wait,"Rule sales velocity is unknown; item held",rule);
+                        return new(Outcome.Wait,"Rule sales velocity is unknown; item held",rule,PriceEvidenceMissing:true);
                     var quantity=Math.Min(removable.Value,(uint)Math.Clamp(rule.MaximumStack,1,9999));
                     if(value.Average>=rule.ListingMinimumUnit&&value.Average*quantity>=rule.ListingMinimumTotal&&
                         (rule.MinimumDailySales==null||value.DailySales>=rule.MinimumDailySales))
@@ -205,7 +205,7 @@ public static class Rules
                         adjustedPrice=$"Typical sale price {typical:N0} gil failed the sale floor after high outliers inflated the reported average to {reported:N0} gil";
                 }
                 // An old value can propose a sale. Without explicit zero-sales evidence, incomplete or stale history holds disposal.
-                if(!current)return new(Outcome.Wait,"Older sale value retained; disposal held without recent sales",rule,SaleRejected:saleRejected);
+                if(!current)return new(Outcome.Wait,"Older sale value retained; disposal held without recent sales",rule,SaleRejected:saleRejected,PriceEvidenceMissing:true);
             }
             else
             {
@@ -213,7 +213,7 @@ public static class Rules
                 (settings.Quality == QualityMode.Combined || p.Hq == stock.Hq) && p.UnitPrice > 0 &&
                 p.Observed <= now && now-p.Observed <= TimeSpan.FromMinutes(settings.MaximumPriceAgeMinutes));
             var quote = candidates.OrderBy(p => p.UnitPrice).FirstOrDefault();
-            if(quote == null) return new(Outcome.Wait, "No fresh competing price; disposal is blocked");
+            if(quote == null) return new(Outcome.Wait, "No fresh competing price; disposal is blocked",PriceEvidenceMissing:true);
             if(rule != null)
             {
                 var quantity = Math.Min(removable.Value, (uint)Math.Clamp(rule.MaximumStack, 1, 9999));

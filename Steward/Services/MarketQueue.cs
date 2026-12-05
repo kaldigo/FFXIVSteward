@@ -531,6 +531,7 @@ public sealed unsafe partial class MarketQueue : IDisposable
         Queue.Begin();
         var cleanupCharacter=view.Character;
         List<string> retained=[];var planned=0;
+        Dictionary<ulong,int> plannedSlots=[],restoredSlots=[];
         for(var index=0;index<mm->PrismBoxItemIds.Length;index++)
         {
             var raw=mm->PrismBoxItemIds[index];if(raw==0)continue;
@@ -552,16 +553,22 @@ public sealed unsafe partial class MarketQueue : IDisposable
                 return config.EffectiveFeatures.CanRestore(decision.Outcome)?decision:new(Outcome.Keep,"Armoire storage is disabled");
             }
             var proposal=WithoutThisCopy(false);
-            if(!StoragePolicy.Restore(proposal.Outcome,config.EffectiveCleanDresser,facts.ArmoireEligible && !view.Evidence.Armoire.Contains(id)))
-            {retained.Add($"{facts.Name} [{id}]: {proposal.Outcome}, {proposal.Reason}");return;}
+            if(!CanRestoreDresserCopy(facts,proposal,plannedSlots,false,out var plannedRetainer))
+            {
+                var storageNote=proposal.PriceEvidenceMissing?"; no eligible AutoRetainer storage destination with observed space, or entrust is unavailable":"";
+                retained.Add($"{facts.Name} [{id}]: {proposal.Outcome}, {proposal.Reason}{storageNote}");
+                return;
+            }
             if(view.IsUnique(id)&&InventoryView.CarriesItem(id)==true)
             {
                 retained.Add($"{facts.Name} [{id}]: unique copy already carried or equipped");
                 notify($"Dresser cleanup skipped {facts.Name}: a unique copy is already in your inventory, armoury or equipped.");
                 return;
             }
+            if(plannedRetainer!=0)plannedSlots[plannedRetainer]=plannedSlots.GetValueOrDefault(plannedRetainer)+1;
             planned++;
             var sent=false;var attempted=false;long before=0;var beforeCopies=0;
+            ulong storageTarget=0;
             var retry=new DresserRestoreRetry();
             Queue.Add(new("Restore dresser item "+id,()=>
             {
@@ -576,7 +583,7 @@ public sealed unsafe partial class MarketQueue : IDisposable
                     if(!retry.Ready(Environment.TickCount64))return StepResult.Waiting;
                     if(ui.Visible("SelectYesno")||ui.Visible("ContextMenu"))return StepResult.Waiting;
                     var decision=WithoutThisCopy();
-                    if(!StoragePolicy.Restore(decision.Outcome,config.EffectiveCleanDresser,facts.ArmoireEligible && !view.Evidence.Armoire.Contains(id)))
+                    if(!CanRestoreDresserCopy(facts,decision,restoredSlots,false,out storageTarget))
                     {history($"Dresser cleanup retained {facts.Name} [{id}] after live recheck: {decision.Outcome}, {decision.Reason}");return StepResult.Completed;}
                     slot=DresserRestoration.Find(live->PrismBoxItemIds,raw,slot);
                     if(slot<0)throw new InvalidOperationException($"Dresser source is {(slot==-2?"ambiguous after positions changed":"no longer present")}: item={id}, raw={raw}");
@@ -620,7 +627,14 @@ public sealed unsafe partial class MarketQueue : IDisposable
                 var acknowledgement=DresserRestoration.Acknowledge(beforeCopies,copies,before,after);
                 if(acknowledgement==StepResult.Failed)throw new InvalidOperationException($"Dresser restoration acknowledgement mismatch: item={id}, dresser={beforeCopies}->{copies}, carried={before}->{after}");
                 if(acknowledgement!=StepResult.Completed)return acknowledgement;
-                history("Confirmed dresser restoration of "+id);DresserRestored?.Invoke(view.Character);return StepResult.Completed;
+                history("Confirmed dresser restoration of "+id);
+                if(storageTarget!=0)
+                {
+                    restoredSlots[storageTarget]=restoredSlots.GetValueOrDefault(storageTarget)+1;
+                    var name=view.RetainerNames.GetValueOrDefault(storageTarget)??"an eligible retainer";
+                    history($"{facts.Name} [{id}] restored for AutoRetainer storage while market evidence is unavailable; planned destination: {name}");
+                }
+                DresserRestored?.Invoke(view.Character);return StepResult.Completed;
             },TimeoutMs:10000,CanSkip:()=>!attempted));
         }
     }

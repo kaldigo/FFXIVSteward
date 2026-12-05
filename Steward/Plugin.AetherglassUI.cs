@@ -269,7 +269,7 @@ public sealed partial class Plugin
                 Toggle("Clean dresser using all protection rules",config.CleanDresser,v=>config.CleanDresser=v),
                 new("preview","Preview dresser cleanup",()=>{if(ImGui.Button("Preview")){cleanupPreview.Clear();RefreshProtection();cleanupPreview.AddRange(market.PreviewDresserCleanup());}}){
                     ExpandedContent=()=>{foreach(var line in cleanupPreview)ImGui.TextWrapped(line);}},
-                new("clean","Clean open dresser now",()=>{if(ImGui.Button("Clean"))market.CleanupDresser();}){
+                new("clean","Clean open dresser now",()=>{if(ImGui.Button("Clean"))CleanOpenDresserNow();}){
                     DisabledReason=()=>config.ExecutionEnabled&&config.CleanDresser&&!executionFault?null:"Requires execution and dresser cleanup."}));
     }
 
