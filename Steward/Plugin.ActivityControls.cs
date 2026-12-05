@@ -10,9 +10,15 @@ public sealed partial class Plugin
         Section("Saved outfits");
         Setting("In-game glamour plates",f.NativePlates,v=>f.NativePlates=v);
         Setting("Aetherloom designs",f.Aetherloom,v=>f.Aetherloom=v,"Protect items used by saved wardrobe designs, including alternate main hands.");
+        if(f.Aetherloom)Setting("Aetherloom favourites only",f.AetherloomFavouritesOnly,v=>f.AetherloomFavouritesOnly=v,"Protect items from designs starred in Aetherloom.");
         Setting("Glamaholic saved outfits",f.Glamaholic,v=>f.Glamaholic=v,"Includes nested folders. Selected reference sources must be available before handling items.");
         Section("Automatic collection filters");
         Setting("Eorzea Collection favourites",f.EorzeaCollection,v=>f.EorzeaCollection=v,"Steward's internal, curated popularity list. Frequency is the main signal; likes support it. Maintained with major-patch updates. It supplements the filters below and is not a complete catalogue of popular items.");
+        if(f.EorzeaCollection)
+        {
+            Setting("Skip Market Board gear",f.EorzeaCollectionExcludeMarketable,v=>f.EorzeaCollectionExcludeMarketable=v,"Applies to Eorzea Collection. Other glamour filters still apply.");
+            Setting("Skip gear from regular duties",f.EorzeaCollectionExcludeRegularDuties,v=>f.EorzeaCollectionExcludeRegularDuties=v,"Applies to identified normal dungeon and normal raid drops on the Eorzea Collection list.");
+        }
         Setting("Level 1 equipment",f.LevelOne,v=>f.LevelOne=v);
         Setting("Equipment designed for glamour",f.GlamourDesign,v=>f.GlamourDesign=v);
         Setting("Nonmarketable blue equipment",f.NonmarketableBlue,v=>f.NonmarketableBlue=v,"Normal dungeon and normal raid gear are excluded from this rarity filter. Marketable blues can still match other filters.");

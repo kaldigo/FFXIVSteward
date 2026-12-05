@@ -4,8 +4,11 @@ public sealed class GlamourFilters
 {
     public bool NativePlates { get; set; }=true;
     public bool Aetherloom { get; set; }
+    public bool AetherloomFavouritesOnly { get; set; }
     public bool Glamaholic { get; set; }=true;
     public bool EorzeaCollection { get; set; }=true;
+    public bool EorzeaCollectionExcludeMarketable { get; set; }
+    public bool EorzeaCollectionExcludeRegularDuties { get; set; }
     public bool LevelOne { get; set; }=true;
     public bool GlamourDesign { get; set; }=true;
     public bool NonmarketableBlue { get; set; }=true;
@@ -38,7 +41,10 @@ public static class GlamourProtection
         // Unidentified acquisition is a safety hold, not a user-selectable assumption of easy replacement.
         if(item.Source==SourceKind.Unknown)result|=GlamourMatch.Unknown;
         if((f.Categories.Count>0&&!f.Categories.Contains(item.Category))||f.ExcludedCategories.Contains(item.Category))return result;
-        if(f.EorzeaCollection&&(rules.CommonGlamour.Contains(item.Id)||e.CuratedGlamour.Contains(item.Id)))result|=GlamourMatch.Common;
+        if(f.EorzeaCollection&&(rules.CommonGlamour.Contains(item.Id)||e.CuratedGlamour.Contains(item.Id))&&
+            (!f.EorzeaCollectionExcludeMarketable||!item.Marketable)&&
+            (!f.EorzeaCollectionExcludeRegularDuties||item.Source is not (SourceKind.NormalDungeon or SourceKind.NormalRaid)))
+            result|=GlamourMatch.Common;
         if(f.LevelOne&&item.EquipLevel==1&&!StarterEquipment.ExcludeLevelFilters(item))result|=GlamourMatch.LevelOne;
         if(f.GlamourDesign&&item.DesignedForGlamour&&!StarterEquipment.ExcludeLevelFilters(item))result|=GlamourMatch.Design;
         if(f.NonmarketableBlue&&item.Rarity==3&&!item.Marketable&&item.Source is not (SourceKind.NormalDungeon or SourceKind.NormalRaid))result|=GlamourMatch.Blue;

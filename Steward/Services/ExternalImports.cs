@@ -13,10 +13,10 @@ public sealed class ExternalImports
     public string Status { get; private set; } = "Waiting for imports";
     public bool MarketPreferencesReady { get; private set; }
     private readonly Func<IEnumerable<string>> installedPlugins;
-    private readonly Func<uint[]> designItems;
+    private readonly Func<bool,uint[]> designItems;
     public bool GlamaholicInstalled { get; private set; }
     public bool AetherloomInstalled { get; private set; }
-    public ExternalImports(IDalamudPluginInterface pi,Configuration config,InventoryView view,Func<uint[]> designItems,Func<IEnumerable<string>> installedPlugins)
+    public ExternalImports(IDalamudPluginInterface pi,Configuration config,InventoryView view,Func<bool,uint[]> designItems,Func<IEnumerable<string>> installedPlugins)
     {
         this.designItems=designItems;this.installedPlugins=installedPlugins;
         directory=Directory.GetParent(pi.GetPluginConfigDirectory())!.FullName;this.config=config;this.view=view;
@@ -69,11 +69,11 @@ public sealed class ExternalImports
         {
             try
             {
-                var ids=designItems() ?? throw new InvalidDataException("Design references unavailable");
+                var ids=designItems(filters.AetherloomFavouritesOnly) ?? throw new InvalidDataException("Design references unavailable");
                 view.Evidence.AetherloomReferences=ids.ToHashSet();
                 references.UnionWith(ids);
             }
-            catch(Exception ex){errors.Add("Aetherloom: "+ex.Message);}
+            catch(Exception ex){errors.Add((filters.AetherloomFavouritesOnly?"Aetherloom favourite designs: ":"Aetherloom: ")+ex.Message);}
         }
         view.Evidence.References=references;view.Evidence.ReferencesReady=GlamourProtection.ReferencesReady(filters,view.NativeReferencesAvailable,!GlamaholicInstalled||view.Evidence.GlamaholicKnown,!AetherloomInstalled||view.Evidence.AetherloomReferences!=null);
         return errors;

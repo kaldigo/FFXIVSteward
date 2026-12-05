@@ -32,6 +32,18 @@ static class GlamourFilterChecks
             rules.Glamour.ExcludedCategories.Add(10);
             check(Rules.Judge(item,stock,rules,e,83,now).Outcome==(property is "NativePlates" or "Glamaholic"?Outcome.CollectDresser:Outcome.Dispose),"Automatic category scope preserves saved outfits: "+property);
         }
+        rules.Glamour=Disabled();rules.Glamour.EorzeaCollection=true;e.References=[];e.CuratedGlamour=[42];
+        check(GlamourProtection.Match(ordinary with{Marketable=true,Source=SourceKind.NormalDungeon},rules,e)==GlamourMatch.Common,"Existing curated protection includes marketable regular-duty gear by default");
+        rules.Glamour.EorzeaCollectionExcludeMarketable=true;
+        check(GlamourProtection.Match(ordinary with{Marketable=true},rules,e)==GlamourMatch.None,"Opt-in Market Board exclusion removes the common glamour reason");
+        check(GlamourProtection.Match(ordinary with{Source=SourceKind.NormalDungeon},rules,e)==GlamourMatch.Common,"Market Board exclusion is independent of the duty exclusion");
+        rules.Glamour.EorzeaCollectionExcludeRegularDuties=true;
+        foreach(var source in new[]{SourceKind.NormalDungeon,SourceKind.NormalRaid})
+            check(GlamourProtection.Match(ordinary with{Source=source},rules,e)==GlamourMatch.None,"Known regular duty gear can be omitted from the curated reason");
+        foreach(var source in new[]{SourceKind.AllianceRaid,SourceKind.SavageRaid,SourceKind.HighEnd})
+            check(GlamourProtection.Match(ordinary with{Source=source},rules,e)==GlamourMatch.Common,"Harder duties remain eligible for curated protection");
+        rules.Glamour.NativePlates=true;e.References=[42];
+        check(GlamourProtection.Match(ordinary with{Marketable=true,Source=SourceKind.NormalRaid},rules,e)==GlamourMatch.SavedOutfit,"Curated exclusions preserve independent saved outfits");
         rules=new();e.References=[];e.CuratedGlamour=[];
         var blue=ordinary with{Rarity=3,Source=SourceKind.AllianceRaid};
         rules.Glamour.AllianceRaids=false;check(GlamourProtection.Match(blue,rules,e).HasFlag(GlamourMatch.Blue),"Disabling source filter cannot override enabled rarity protection");

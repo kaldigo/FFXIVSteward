@@ -1,3 +1,7 @@
+## Glamour keep-list filters
+
+Limit Aetherloom protection to starred designs and optionally exclude Market Board gear or normal dungeon and normal raid drops from Eorzea Collection protection.
+
 ## Dispose of eligible spiritbound copies
 
 Sale protection now checks binding on the individual copy. Confirmed spiritbound gear uses the normal collection and disposal rules without a Market Board price hold. Older retainer snapshots prompt a live inventory check when binding is unknown.

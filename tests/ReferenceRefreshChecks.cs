@@ -14,9 +14,10 @@ static class ReferenceRefreshChecks
             var config=new Configuration{ImportMarketBuddy=false};
             var view=new InventoryView{NativeReferencesKnown=true,NativeReferences=[99]};
             uint[]? designItems=[42,72,72];
+            uint[]? favourites=[72];
             var installed=new HashSet<string>{"Glamaholic","Aetherloom"};
             var reads=0;
-            var imports=new ExternalImports(new Interface(root),config,view,()=>{reads++;return designItems??throw new InvalidOperationException();},()=>installed);
+            var imports=new ExternalImports(new Interface(root),config,view,onlyFavourites=>{reads++;return (onlyFavourites?favourites:designItems)??throw new InvalidOperationException();},()=>installed);
             imports.Refresh();
             for(var i=0;i<5;i++)
             {
@@ -32,6 +33,14 @@ static class ReferenceRefreshChecks
             check(reads==before&&view.Evidence.ReferencesReady&&view.Evidence.References.SetEquals([99]),"Both absent: native-only protection, stale config ignored, no IPC call");
             installed.Add("Aetherloom");imports.RefreshReferences();
             check(view.Evidence.ReferencesReady&&view.Evidence.References.SetEquals([42,72,99])&&!view.Evidence.GlamaholicKnown,"Aetherloom alone protects its designs");
+            config.Rules.Glamour.AetherloomFavouritesOnly=true;
+            imports.RefreshReferences();
+            check(view.Evidence.ReferencesReady&&view.Evidence.References.SetEquals([72,99]),"Favourites only replaces the Aetherloom references");
+            favourites=null;imports.RefreshReferences();
+            check(!view.Evidence.ReferencesReady&&view.Evidence.References.SetEquals([99]),"Unavailable favourites endpoint holds actions without falling back to all designs");
+            favourites=[];imports.RefreshReferences();
+            check(view.Evidence.ReferencesReady&&view.Evidence.References.SetEquals([99]),"An empty favourites list is a successful read");
+            config.Rules.Glamour.AetherloomFavouritesOnly=false;
             installed.Clear();installed.Add("Glamaholic");imports.RefreshReferences();
             check(view.Evidence.ReferencesReady&&view.Evidence.References.SetEquals([42,99])&&view.Evidence.AetherloomReferences==null,"Glamaholic alone protects its outfits");
             installed.Add("Aetherloom");
